@@ -24,8 +24,19 @@ class DatabaseSeeder extends Seeder
             ['email' => 'admin@biotime.local'],
             [
                 'name' => 'BioTime Admin',
+                'role' => 'admin',
                 'email_verified_at' => now(),
                 'password' => 'Test123@',
+            ]
+        );
+
+        User::query()->updateOrCreate(
+            ['email' => 'superadmin@biotime.local'],
+            [
+                'name' => 'Super Administrator',
+                'role' => 'super_admin',
+                'email_verified_at' => now(),
+                'password' => 'SuperAdmin@123',
             ]
         );
 
@@ -60,6 +71,8 @@ class DatabaseSeeder extends Seeder
             [
                 'emp_pin' => '1001',
                 'full_name' => 'Aarav Sharma',
+                'full_name_en' => 'Aarav Sharma',
+                'full_name_ne' => '',
                 'email' => 'aarav.sharma@biotime.local',
                 'phone' => '+977-9800001001',
                 'department_id' => $departmentMap['ENG']->id,
@@ -71,6 +84,8 @@ class DatabaseSeeder extends Seeder
             [
                 'emp_pin' => '1002',
                 'full_name' => 'Sita Thapa',
+                'full_name_en' => 'Sita Thapa',
+                'full_name_ne' => '',
                 'email' => 'sita.thapa@biotime.local',
                 'phone' => '+977-9800001002',
                 'department_id' => $departmentMap['HR']->id,

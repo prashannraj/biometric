@@ -17,34 +17,34 @@
     </div>
 
     {{-- Devices Table --}}
-    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden mb-8">
+    <div class="w-full overflow-x-auto rounded-lg border border-slate-200 bg-white mt-4">
         <div class="px-6 py-4 border-b border-slate-200">
             <h2 class="text-base font-semibold text-slate-900">Registered ZKTeco Devices</h2>
         </div>
-        <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-slate-200 text-sm">
+        <div>
+            <table class="min-w-full divide-y divide-slate-200 text-sm whitespace-nowrap">
                 <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
                     <tr>
-                        <th class="px-6 py-3">Serial Number</th>
-                        <th class="px-6 py-3">Name / Area</th>
-                        <th class="px-6 py-3">IP Address</th>
-                        <th class="px-6 py-3">Push Version</th>
-                        <th class="px-6 py-3">Last Heartbeat</th>
-                        <th class="px-6 py-3">Status</th>
-                        <th class="px-6 py-3 text-right">Remote Commands</th>
+                        <th class="px-3 py-2.5 text-xs sm:text-sm whitespace-nowrap">Serial Number</th>
+                        <th class="px-3 py-2.5 text-xs sm:text-sm whitespace-nowrap">Name / Area</th>
+                        <th class="px-3 py-2.5 text-xs sm:text-sm whitespace-nowrap">IP Address</th>
+                        <th class="px-3 py-2.5 text-xs sm:text-sm whitespace-nowrap">Push Version</th>
+                        <th class="px-3 py-2.5 text-xs sm:text-sm whitespace-nowrap">Last Heartbeat</th>
+                        <th class="px-3 py-2.5 text-xs sm:text-sm whitespace-nowrap">Status</th>
+                        <th class="px-3 py-2.5 text-xs sm:text-sm whitespace-nowrap text-right">Remote Commands</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200 bg-white">
                     @forelse ($devices as $device)
                         <tr>
-                            <td class="px-6 py-3 font-mono font-semibold text-slate-900">{{ $device->serial_number }}</td>
-                            <td class="px-6 py-3">
+                            <td class="px-3 py-2.5 text-xs sm:text-sm font-mono font-semibold text-slate-900 whitespace-nowrap">{{ $device->serial_number }}</td>
+                            <td class="px-3 py-2.5 text-xs sm:text-sm text-slate-700 whitespace-nowrap">
                                 <div class="text-slate-900">{{ $device->device_name ?? 'Biometric Terminal' }}</div>
                                 <div class="text-xs text-slate-400">{{ $device->area_name }}</div>
                             </td>
-                            <td class="px-6 py-3 font-mono text-slate-600">{{ $device->ip_address ?? '—' }}</td>
-                            <td class="px-6 py-3 text-slate-600">{{ $device->push_version }}</td>
-                            <td class="px-6 py-3 text-slate-600">{{ $device->last_heartbeat_at ? $device->last_heartbeat_at->diffForHumans() : 'Never' }}</td>
+                            <td class="px-3 py-2.5 text-xs sm:text-sm font-mono text-slate-600 whitespace-nowrap">{{ $device->ip_address ?? '—' }}</td>
+                            <td class="px-3 py-2.5 text-xs sm:text-sm text-slate-600 whitespace-nowrap">{{ $device->push_version }}</td>
+                            <td class="px-3 py-2.5 text-xs sm:text-sm text-slate-600 whitespace-nowrap">{{ $device->last_heartbeat_at ? $device->last_heartbeat_at->diffForHumans() : 'Never' }}</td>
                             <td class="px-6 py-3">
                                 <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium {{ $device->is_online ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600' }}">
                                     <span class="h-1.5 w-1.5 rounded-full {{ $device->is_online ? 'bg-emerald-500' : 'bg-slate-400' }}"></span>
@@ -73,7 +73,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="px-6 py-8 text-center text-slate-500">No devices registered yet.</td>
+                            <td colspan="7" class="px-3 py-2.5 text-xs sm:text-sm text-center text-slate-500 whitespace-nowrap">No devices registered yet.</td>
                         </tr>
                     @endforelse
                 </tbody>

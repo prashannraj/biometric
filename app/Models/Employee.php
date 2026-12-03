@@ -15,6 +15,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'emp_pin',
     'sanket_number',
     'full_name',
+    'full_name_en',
+    'full_name_ne',
     'email',
     'phone',
     'department_id',
@@ -39,6 +41,34 @@ class Employee extends Model
             'privilege' => 'integer',
             'is_active' => 'boolean',
         ];
+    }
+
+    /**
+     * Get the full name with Nepali fallback for display.
+     */
+    public function getDisplayNameAttribute(): string
+    {
+        if (! blank($this->full_name_ne)) {
+            return $this->full_name_ne;
+        }
+
+        return $this->full_name_en ?? $this->full_name;
+    }
+
+    /**
+     * Get the full name in English.
+     */
+    public function getFullNameEnAttribute(): ?string
+    {
+        return $this->full_name_en ?? $this->full_name;
+    }
+
+    /**
+     * Get the full name in Nepali.
+     */
+    public function getFullNameNeAttribute(): ?string
+    {
+        return $this->full_name_ne;
     }
 
     /**

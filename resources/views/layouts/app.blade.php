@@ -9,7 +9,7 @@
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
     <style>[x-cloak] { display: none !important; }</style>
 </head>
-<body class="min-h-screen bg-slate-50 text-slate-900 antialiased" x-data="{ sidebarOpen: false }">
+<body class="min-h-screen bg-slate-50 text-slate-800 antialiased" x-data="{ sidebarOpen: false }">
     <div class="min-h-screen flex">
         {{-- Mobile Sidebar Backdrop --}}
         <div
@@ -111,7 +111,7 @@
         <div class="flex-1 flex flex-col min-w-0">
             {{-- Top Header Bar --}}
             <header class="sticky top-0 z-20 bg-white border-b border-slate-200 shrink-0">
-                <div class="px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+                <div class="px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
                     <div class="flex items-center gap-3 min-w-0">
                         <button
                             type="button"
@@ -123,20 +123,20 @@
                         </button>
 
                         <div class="min-w-0">
-                            <div class="text-sm font-bold text-slate-900 truncate">{{ $officeSetting->office_name }}</div>
+                            <h1 class="text-sm font-bold text-slate-900 truncate">{{ $officeSetting->office_name }}</h1>
                             <div class="text-xs text-slate-500 truncate">{{ $officeSetting->address }}</div>
                         </div>
                     </div>
 
                     {{-- Global Employee Search --}}
-                    <form method="GET" action="{{ route('employees.index') }}" class="hidden md:flex items-center flex-1 max-w-md">
+                    <form method="GET" action="{{ route('employees.index') }}" class="flex items-center flex-1 w-full sm:w-72 md:w-80 max-w-xs">
                         <div class="relative w-full">
                             <input
                                 type="search"
                                 name="search"
                                 value="{{ request()->routeIs('employees.*') ? request()->query('search', '') : '' }}"
-                                placeholder="Search employee by Name, PIN, or Sanket No..."
-                                class="w-full rounded-lg border border-slate-300 bg-slate-50 pl-9 pr-3 py-1.5 text-sm text-slate-800 placeholder-slate-400 focus:bg-white focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                                placeholder="Search"
+                                class="w-48 sm:w-72 md:w-80 rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-800 placeholder-slate-400 focus:bg-white focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                             >
                             <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
@@ -147,7 +147,7 @@
                     {{-- Server Time & Admin Menu --}}
                     <div class="flex items-center gap-3 shrink-0">
                         <span class="hidden xl:inline-flex items-center rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
-                            {{ now()->format('Y-m-d H:i T') }}
+                            {{ now()->setTimezone('Asia/Kathmandu')->format('Y-m-d H:i T') }}
                         </span>
 
                         <div class="relative" x-data="{ menuOpen: false }">
@@ -190,7 +190,7 @@
             </header>
 
             {{-- Main Content Area --}}
-            <main class="flex-1 px-4 sm:px-6 lg:px-8 py-6">
+            <main class="flex-1 p-4 sm:p-6 space-y-6">
                 @if (session('status'))
                     <div class="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
                         {{ session('status') }}
@@ -211,12 +211,12 @@
             </main>
 
             {{-- Sticky Bottom Footer --}}
-            <footer class="bg-white border-t border-slate-200 px-4 sm:px-6 lg:px-8 py-3 text-xs text-slate-500 shrink-0">
-                <div class="flex flex-col sm:flex-row items-center justify-between gap-2">
+            <footer class="mt-auto w-full bg-white border-t border-slate-200 px-4 sm:px-6 py-3 text-xs sm:text-sm text-slate-600 shrink-0">
+                <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="font-medium text-slate-600">
                         Developed by: <span class="font-semibold text-slate-800">Appan Technology pvt. ltd</span>
                     </div>
-                    <div>
+                    <div class="text-slate-500">
                         BioTime Pro Cloud v2.0 &middot; &copy; {{ date('Y') }} {{ $officeSetting->office_name }}
                     </div>
                 </div>

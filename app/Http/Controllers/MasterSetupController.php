@@ -228,4 +228,73 @@ class MasterSetupController extends Controller
             ->route('setup.index')
             ->with('status', "Leave category '{$name}' deleted.");
     }
+
+    /** Store a new work shift. */
+    public function storeShift(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'start_time' => ['required', 'date_format:H:i'],
+            'end_time' => ['required', 'date_format:H:i'],
+            'grace_in_minutes' => ['nullable', 'integer', 'min:0'],
+            'grace_out_minutes' => ['nullable', 'integer', 'min:0'],
+            'overtime_after_minutes' => ['nullable', 'integer', 'min:0'],
+        ]);
+
+        Shift::query()->create([
+            'name' => trim($validated['name']),
+            'start_time' => $validated['start_time'],
+            'end_time' => $validated['end_time'],
+            'grace_in_minutes' => $validated['grace_in_minutes'] ?? 15,
+            'grace_out_minutes' => $validated['grace_out_minutes'] ?? 10,
+            'overtime_after_minutes' => $validated['overtime_after_minutes'] ?? 30,
+        ]);
+
+        return redirect()
+            ->route('setup.index')
+            ->with('status', "Shift '{$validated['name']}' created.");
+    }
+
+    /** Update an existing work shift. */
+    public function updateShift(Request $request, Shift $shift): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'start_time' => ['required', 'date_format:H:i'],
+            'end_time' => ['required', 'date_format:H:i'],
+            'grace_in_minutes' => ['nullable', 'integer', 'min:0'],
+            'grace_out_minutes' => ['nullable', 'integer', 'min:0'],
+            'overtime_after_minutes' => ['nullable', 'integer', 'min:0'],
+        ]);
+
+        $shift->update([
+            'name' => trim($validated['name']),
+            'start_time' => $validated['start_time'],
+            'end_time' => $validated['end_time'],
+            'grace_in_minutes' => $validated['grace_in_minutes'] ?? $shift->grace_in_minutes,
+            'grace_out_minutes' => $validated['grace_out_minutes'] ?? $shift->grace_out_minutes,
+            'overtime_after_minutes' => $validated['overtime_after_minutes'] ?? $shift->overtime_after_minutes,
+        ]);
+
+        return redirect()
+            ->route('setup.index')
+            ->with('status', "Shift '{$shift->name}' updated.");
+    }
+
+    /** Delete a shift if unused by employees. */
+    public function destroyShift(Shift $shift): RedirectResponse
+    {
+        if ($shift->employees()->exists()) {
+            return redirect()
+                ->route('setup.index')
+                ->withErrors(['shift' => "Cannot delete '{$shift->name}' because employees are assigned to it."]);
+        }
+
+        $name = $shift->name;
+        $shift->delete();
+
+        return redirect()
+            ->route('setup.index')
+            ->with('status', "Shift '{$name}' deleted.");
+    }
 }

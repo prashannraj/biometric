@@ -118,15 +118,16 @@
             <div class="xl:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
                 <div class="px-6 py-4 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
                     <h2 class="text-base font-semibold text-slate-900">Employee Directory ({{ $employees->count() }})</h2>
-                    <form method="GET" action="{{ route('employees.index') }}" class="flex flex-wrap items-center gap-2">
-                        <input
-                            type="search"
-                            name="search"
-                            value="{{ $search }}"
-                            placeholder="Name, PIN, or Sanket No..."
-                            class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-                        >
-                        <select name="department_id" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm">
+            <form method="GET" action="{{ route('employees.index') }}" class="flex flex-wrap items-center gap-2">
+                <input
+                    type="search"
+                    name="search"
+                    value="{{ $search }}"
+                    placeholder="Name, PIN, or Sanket No..."
+                    class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm w-full max-w-md"
+                >
+                <select name="department_id" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm w-full max-w-md">
+                    <option value="">All Departments</option>
                             <option value="">All Departments</option>
                             @foreach ($departments as $department)
                                 <option value="{{ $department->id }}" @selected($selectedDepartmentId === $department->id)>{{ $department->name }}</option>
@@ -145,12 +146,12 @@
                     <table class="min-w-full divide-y divide-slate-200 text-sm">
                         <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
                             <tr>
-                                <th class="px-4 py-3">PIN / Sanket</th>
-                                <th class="px-4 py-3">Full Name</th>
-                                <th class="px-4 py-3">Dept &amp; Post</th>
-                                <th class="px-4 py-3">Shift</th>
-                                <th class="px-4 py-3">Status</th>
-                                <th class="px-4 py-3 text-right">Actions</th>
+                                <th class="px-3 py-2.5 text-xs sm:text-sm whitespace-nowrap">PIN / Sanket</th>
+                        <th class="px-3 py-2.5 text-xs sm:text-sm whitespace-nowrap">Full Name</th>
+                        <th class="px-3 py-2.5 text-xs sm:text-sm whitespace-nowrap">Dept &amp; Post</th>
+                        <th class="px-3 py-2.5 text-xs sm:text-sm whitespace-nowrap">Shift</th>
+                        <th class="px-3 py-2.5 text-xs sm:text-sm whitespace-nowrap">Status</th>
+                        <th class="px-3 py-2.5 text-xs sm:text-sm whitespace-nowrap text-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-200 bg-white">

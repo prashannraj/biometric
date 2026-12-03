@@ -39,10 +39,14 @@ Route::middleware('auth')->group(function (): void {
 
     Route::get('/attendance/daily', [AttendanceController::class, 'daily'])->name('attendance.daily');
     Route::get('/attendance/export', [AttendanceController::class, 'exportCsv'])->name('attendance.export');
+    Route::get('/attendance/edit/{dailyAttendance}', [AttendanceController::class, 'edit'])->name('attendance.edit');
+    Route::put('/attendance/{dailyAttendance}', [AttendanceController::class, 'update'])->name('attendance.update');
+    Route::post('/attendance/import-csv', [AttendanceController::class, 'importCsv'])->name('attendance.import-csv');
 
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
     Route::get('/reports/print', [ReportController::class, 'print'])->name('reports.print');
-    Route::get('/reports/export', [ReportController::class, 'exportCsv'])->name('reports.export');
+    Route::get('/reports/export-csv', [ReportController::class, 'exportCsv'])->name('reports.export-csv');
+    Route::get('/reports/export-pdf', [ReportController::class, 'exportPdf'])->name('reports.export-pdf');
 
     Route::get('/leaves', [LeaveRequestController::class, 'index'])->name('leaves.index');
     Route::post('/leaves', [LeaveRequestController::class, 'store'])->name('leaves.store');
@@ -60,6 +64,10 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/setup/leave-categories', [MasterSetupController::class, 'storeLeaveCategory'])->name('setup.leave-categories.store');
     Route::put('/setup/leave-categories/{leaveCategory}', [MasterSetupController::class, 'updateLeaveCategory'])->name('setup.leave-categories.update');
     Route::delete('/setup/leave-categories/{leaveCategory}', [MasterSetupController::class, 'destroyLeaveCategory'])->name('setup.leave-categories.destroy');
+
+    Route::post('/setup/shifts', [MasterSetupController::class, 'storeShift'])->name('setup.shifts.store');
+    Route::put('/setup/shifts/{shift}', [MasterSetupController::class, 'updateShift'])->name('setup.shifts.update');
+    Route::delete('/setup/shifts/{shift}', [MasterSetupController::class, 'destroyShift'])->name('setup.shifts.destroy');
 
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
 });

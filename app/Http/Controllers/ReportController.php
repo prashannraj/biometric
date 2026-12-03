@@ -9,10 +9,12 @@ use App\Models\DailyAttendance;
 use App\Models\Department;
 use App\Models\Employee;
 use App\Models\OfficeSetting;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportController extends Controller
@@ -80,8 +82,45 @@ class ReportController extends Controller
         ]);
     }
 
+    public function exportPdf(Request $request): Response
+    {
+        $mode = $this->resolveMode($request);
+        $departmentId = $this->resolveDepartmentId($request);
+        $search = trim((string) $request->query('search', ''));
+        $preparedById = $request->query('prepared_by_id');
+        $approvedById = $request->query('approved_by_id');
+
+        $range = $this->resolveRange($request, $mode);
+        $rows = $this->buildRows($range['start'], $range['end'], $departmentId, $search);
+
+        $preparedBy = $preparedById ? Employee::query()->find($preparedById) : null;
+        $approvedBy = $approvedById ? Employee::query()->find($approvedById) : null;
+        $office = OfficeSetting::current();
+
+        $pdf = Pdf::loadView('reports.pdf', [
+            'mode' => $mode,
+            'label' => $range['label'],
+            'start' => $range['start'],
+            'end' => $range['end'],
+            'selectedDepartmentId' => $departmentId,
+            'search' => $search,
+            'preparedBy' => $preparedBy,
+            'approvedBy' => $approvedBy,
+            'office' => $office,
+            'rows' => $rows,
+        ])->setPaper('a4', 'landscape');
+
+        $filename = 'attendance-report-'.$range['start'].'-to-'.$range['end'].'.pdf';
+
+        return $pdf->download($filename);
+    }
+
     public function exportCsv(Request $request): StreamedResponse
     {
+        if (ob_get_level()) {
+            ob_end_clean();
+        }
+
         $mode = $this->resolveMode($request);
         $departmentId = $this->resolveDepartmentId($request);
         $search = trim((string) $request->query('search', ''));
@@ -97,10 +136,14 @@ class ReportController extends Controller
                 return;
             }
 
+            // Write UTF-8 BOM so Excel/LibreOffice recognize Nepali Unicode
+            fwrite($handle, "\xEF\xBB\xBF");
+
             fputcsv($handle, [
                 'Sanket No.',
                 'Device PIN',
-                'Full Name',
+                'Full Name (EN)',
+                'Full Name (नेपाली)',
                 'Post / Designation',
                 'Department',
                 'Present Days',
@@ -116,11 +159,12 @@ class ReportController extends Controller
                 $employee = $row['employee'];
 
                 fputcsv($handle, [
-                    $employee->sanket_number ?? '',
-                    $employee->emp_pin,
-                    $employee->full_name,
-                    $employee->designation?->title ?? '',
-                    $employee->department?->name ?? '',
+                    $this->utf8($employee->sanket_number ?? ''),
+                    $this->utf8($employee->emp_pin),
+                    $this->utf8($employee->full_name_en ?? $employee->full_name),
+                    $this->utf8($employee->full_name_ne ?? ''),
+                    $this->utf8($employee->designation?->title ?? ''),
+                    $this->utf8($employee->department?->name ?? ''),
                     $row['present_days'],
                     $row['late_days'],
                     $row['absent_days'],
@@ -134,7 +178,26 @@ class ReportController extends Controller
             fclose($handle);
         }, $filename, [
             'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
         ]);
+    }
+
+    /**
+     * Ensure a string is valid UTF-8.
+     */
+    private function utf8(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return '';
+        }
+
+        $str = (string) $value;
+
+        if (mb_check_encoding($str, 'UTF-8')) {
+            return $str;
+        }
+
+        return mb_convert_encoding($str, 'UTF-8', 'UTF-8');
     }
     /**
      * Build summary rows grouped by employee for the given date range.
@@ -155,6 +218,8 @@ class ReportController extends Controller
         if ($search !== '') {
             $employeesQuery->where(function ($query) use ($search): void {
                 $query->where('full_name', 'like', "%{$search}%")
+                    ->orWhere('full_name_en', 'like', "%{$search}%")
+                    ->orWhere('full_name_ne', 'like', "%{$search}%")
                     ->orWhere('emp_pin', 'like', "%{$search}%")
                     ->orWhere('sanket_number', 'like', "%{$search}%");
             });

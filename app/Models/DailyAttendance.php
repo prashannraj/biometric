@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'overtime_minutes',
     'worked_minutes',
     'status',
+    'remarks',
 ])]
 class DailyAttendance extends Model
 {

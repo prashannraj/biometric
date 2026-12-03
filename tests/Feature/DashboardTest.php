@@ -218,7 +218,7 @@ class DashboardTest extends TestCase
 
         $csv = $response->streamedContent();
         $this->assertStringContainsString('EMP PIN', $csv);
-        $this->assertStringContainsString('2026-12-01,,1001,"Aarav Sharma"', $csv);
+        $this->assertStringContainsString('2026-12-01,1001,"Aarav Sharma",""', $csv);
         $this->assertStringContainsString('Present', $csv);
     }
 }
