@@ -105,7 +105,7 @@
                                 </td>
                                 <td class="px-4 py-3 text-slate-700">{{ $leave->leaveCategory?->name ?? '—' }}</td>
                                 <td class="px-4 py-3 font-mono text-xs text-slate-600">
-                                    {{ $leave->start_date?->toDateString() }} &rarr; {{ $leave->end_date?->toDateString() }}
+                                    {{ \App\Support\BikramSambat::formatAdToBs($leave->start_date, true) ?? '—' }} &rarr; {{ \App\Support\BikramSambat::formatAdToBs($leave->end_date, true) ?? '—' }}
                                 </td>
                                 <td class="px-4 py-3 font-medium text-slate-800">{{ $leave->total_days }}</td>
                                 <td class="px-4 py-3">

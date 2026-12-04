@@ -136,7 +136,8 @@ class ReportController extends Controller
             ->setPaper('a4', 'landscape')
             ->setOption('fontDir', $fontDir)
             ->setOption('fontCache', $fontDir)
-            ->setOption('chroot', base_path());
+            ->setOption('chroot', base_path())
+            ->setOption('isFontSubsettingEnabled', true);
 
         $filename = 'attendance-report-'.(BikramSambat::toBsString($range['start']) ?? $range['start'])
             .'-to-'.(BikramSambat::toBsString($range['end']) ?? $range['end']).'.pdf';

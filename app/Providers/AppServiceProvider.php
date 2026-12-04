@@ -29,9 +29,9 @@ class AppServiceProvider extends ServiceProvider
             $view->with('officeSetting', OfficeSetting::current());
         });
 
-        // Super Admins and authorized Admins may manually adjust attendance and import CSV data.
+        // Only Super Admins may manually adjust attendance and import CSV data.
         Gate::define('edit_attendance', static function (User $user): bool {
-            return $user->hasAnyRole([User::ROLE_SUPER_ADMIN, User::ROLE_ADMIN]);
+            return $user->hasAnyRole([User::ROLE_SUPER_ADMIN]);
         });
     }
 }

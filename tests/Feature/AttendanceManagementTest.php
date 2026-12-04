@@ -58,12 +58,12 @@ class AttendanceManagementTest extends TestCase
         $this->assertSame('Adjusted by super admin', $record->remarks);
     }
 
-    public function test_standard_admin_can_also_edit_attendance(): void
+    public function test_standard_admin_cannot_edit_attendance(): void
     {
         $this->seed(DatabaseSeeder::class);
 
         $admin = User::query()->where('email', 'admin@biotime.local')->firstOrFail();
-        $this->assertTrue($admin->can('edit_attendance'));
+        $this->assertFalse($admin->can('edit_attendance'));
 
         $employee = Employee::query()->where('emp_pin', '1002')->firstOrFail();
         $record = DailyAttendance::query()->create([
@@ -78,9 +78,9 @@ class AttendanceManagementTest extends TestCase
                 'status' => 'Leave',
                 'remarks' => 'Approved leave',
             ])
-            ->assertRedirect(route('attendance.daily', ['date' => '2026-12-03']));
+            ->assertForbidden();
 
-        $this->assertSame(AttendanceStatus::Leave, $record->refresh()->status);
+        $this->assertSame(AttendanceStatus::Absent, $record->refresh()->status);
     }
 
     public function test_user_without_permission_is_forbidden_from_editing_attendance(): void
