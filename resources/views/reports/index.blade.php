@@ -11,51 +11,36 @@
             </div>
             <div class="flex flex-wrap items-center gap-2">
                 <a
-                    href="{{ route('reports.export-csv', array_filter([
+                    href="{{ route('reports.export-csv', array_filter(array_merge($bsParams, [
                         'mode' => $mode,
-                        'date' => $selectedDate,
-                        'month' => $selectedMonth,
-                        'year' => $selectedYear,
-                        'start_date' => $selectedStartDate,
-                        'end_date' => $selectedEndDate,
                         'department_id' => $selectedDepartmentId,
                         'search' => $search,
-                    ])) }}"
+                    ]))) }}"
                     class="inline-flex items-center rounded-lg bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition"
                 >
                     Export CSV
                 </a>
                 <a
-                    href="{{ route('reports.export-pdf', array_filter([
+                    href="{{ route('reports.export-pdf', array_filter(array_merge($bsParams, [
                         'mode' => $mode,
-                        'date' => $selectedDate,
-                        'month' => $selectedMonth,
-                        'year' => $selectedYear,
-                        'start_date' => $selectedStartDate,
-                        'end_date' => $selectedEndDate,
                         'department_id' => $selectedDepartmentId,
                         'search' => $search,
                         'prepared_by_id' => $preparedById,
                         'approved_by_id' => $approvedById,
-                    ])) }}"
+                    ]))) }}"
                     class="inline-flex items-center rounded-lg bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition"
                     onclick="window.open(this.href, '_blank'); return false;"
                 >
                     Export PDF
                 </a>
                 <a
-                    href="{{ route('reports.print', array_filter([
+                    href="{{ route('reports.print', array_filter(array_merge($bsParams, [
                         'mode' => $mode,
-                        'date' => $selectedDate,
-                        'month' => $selectedMonth,
-                        'year' => $selectedYear,
-                        'start_date' => $selectedStartDate,
-                        'end_date' => $selectedEndDate,
                         'department_id' => $selectedDepartmentId,
                         'search' => $search,
                         'prepared_by_id' => $preparedById,
                         'approved_by_id' => $approvedById,
-                    ])) }}"
+                    ]))) }}"
                     class="inline-flex items-center rounded-lg bg-indigo-600 hover:bg-indigo-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition"
                     onclick="window.open(this.href, '_blank'); return false;"
                 >
@@ -78,17 +63,17 @@
                     </select>
                 </div>
                     <div>
-                    <label class="text-xs font-medium text-slate-700">{{ $mode === 'daily' ? 'Date' : ($mode === 'monthly' ? 'Month' : ($mode === 'yearly' ? 'Year' : 'Start Date')) }}</label>
+                    <label class="text-xs font-medium text-slate-700">{{ $mode === 'daily' ? 'Date (BS)' : ($mode === 'monthly' ? 'Month (BS)' : ($mode === 'yearly' ? 'Year (BS)' : 'Start Date (BS)')) }}</label>
                     @if ($mode === 'daily')
-                        <input type="date" name="date" value="{{ $selectedDate ?? today()->toDateString() }}" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm w-full max-w-md">
+                        @include('partials.bs-date-fields', ['prefix' => 'bs', 'bsYear' => $bsYear, 'bsMonth' => $bsMonth, 'bsDay' => $bsDay, 'withMonth' => true, 'showDay' => true])
                     @elseif ($mode === 'monthly')
-                        <input type="month" name="month" value="{{ $selectedMonth ?? now()->format('Y-m') }}" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm w-full max-w-md">
+                        @include('partials.bs-date-fields', ['prefix' => 'bs', 'bsYear' => $bsYear, 'bsMonth' => $bsMonth, 'withMonth' => true, 'showDay' => false])
                     @elseif ($mode === 'yearly')
-                        <input type="number" name="year" min="1900" max="2100" value="{{ $selectedYear ?? now()->format('Y') }}" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm w-full max-w-md">
+                        @include('partials.bs-date-fields', ['prefix' => 'bs', 'bsYear' => $bsYear, 'withMonth' => false, 'showDay' => false])
                     @else
-                        <input type="date" name="start_date" value="{{ $selectedStartDate ?? old('start_date') }}" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm w-full max-w-md">
+                        @include('partials.bs-date-fields', ['prefix' => 'bs_start', 'bsYear' => $bsStart['year'] ?? null, 'bsMonth' => $bsStart['month'] ?? null, 'bsDay' => $bsStart['day'] ?? null, 'withMonth' => true, 'showDay' => true])
                         <span class="text-xs text-slate-400">to</span>
-                        <input type="date" name="end_date" value="{{ $selectedEndDate ?? old('end_date') }}" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm w-full max-w-md">
+                        @include('partials.bs-date-fields', ['prefix' => 'bs_end', 'bsYear' => $bsEnd['year'] ?? null, 'bsMonth' => $bsEnd['month'] ?? null, 'bsDay' => $bsEnd['day'] ?? null, 'withMonth' => true, 'showDay' => true])
                     @endif
                 </div>
 
@@ -111,10 +96,9 @@
                 {{-- Signatory dropdowns --}}
                 <form method="GET" action="{{ route('reports.index') }}" class="px-6 py-3 border-b border-slate-200 flex flex-wrap items-center gap-3 bg-slate-50 mt-4">
                     <input type="hidden" name="mode" value="{{ $mode }}">
-                    <input type="hidden" name="{{ $mode === 'daily' ? 'date' : ($mode === 'monthly' ? 'month' : ($mode === 'yearly' ? 'year' : 'start_date')) }}" value="{{ $mode === 'daily' ? $selectedDate : ($mode === 'monthly' ? $selectedMonth : ($mode === 'yearly' ? $selectedYear : $selectedStartDate)) }}">
-                    @if ($mode === 'custom')
-                        <input type="hidden" name="end_date" value="{{ $selectedEndDate }}">
-                    @endif
+                    @foreach ($bsParams as $bsKey => $bsValue)
+                        <input type="hidden" name="{{ $bsKey }}" value="{{ $bsValue }}">
+                    @endforeach
                     <input type="hidden" name="department_id" value="{{ $selectedDepartmentId ?? '' }}">
                     <input type="hidden" name="search" value="{{ $search }}">
 

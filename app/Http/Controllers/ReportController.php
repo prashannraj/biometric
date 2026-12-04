@@ -9,6 +9,7 @@ use App\Models\DailyAttendance;
 use App\Models\Department;
 use App\Models\Employee;
 use App\Models\OfficeSetting;
+use App\Support\BikramSambat;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -32,16 +33,34 @@ class ReportController extends Controller
 
         $employees = Employee::query()->active()->orderBy('emp_pin')->get();
 
+        $startBs = BikramSambat::fromAd($range['start']) ?? ['year' => null, 'month' => null, 'day' => null];
+        $endBs = BikramSambat::fromAd($range['end']) ?? $startBs;
+
+        // BS date parts share the same param names used by the filters and export/print links,
+        // so every mode can be reproduced from a single set of query parameters.
+        $bsParams = array_filter([
+            'bs_year' => $startBs['year'],
+            'bs_month' => $startBs['month'],
+            'bs_day' => $startBs['day'],
+            'bs_start_year' => $startBs['year'],
+            'bs_start_month' => $startBs['month'],
+            'bs_start_day' => $startBs['day'],
+            'bs_end_year' => $endBs['year'],
+            'bs_end_month' => $endBs['month'],
+            'bs_end_day' => $endBs['day'],
+        ], static fn ($value): bool => $value !== null && $value !== '');
+
         return view('reports.index', [
             'mode' => $mode,
             'label' => $range['label'],
             'start' => $range['start'],
             'end' => $range['end'],
-            'selectedDate' => $request->query('date'),
-            'selectedMonth' => $request->query('month'),
-            'selectedYear' => $request->query('year'),
-            'selectedStartDate' => $request->query('start_date'),
-            'selectedEndDate' => $request->query('end_date'),
+            'bsParams' => $bsParams,
+            'bsYear' => $startBs['year'],
+            'bsMonth' => $startBs['month'],
+            'bsDay' => $startBs['day'],
+            'bsStart' => $startBs,
+            'bsEnd' => $endBs,
             'selectedDepartmentId' => $departmentId,
             'search' => $search,
             'preparedById' => $preparedById,
@@ -119,7 +138,8 @@ class ReportController extends Controller
             ->setOption('fontCache', $fontDir)
             ->setOption('chroot', base_path());
 
-        $filename = 'attendance-report-'.$range['start'].'-to-'.$range['end'].'.pdf';
+        $filename = 'attendance-report-'.(BikramSambat::toBsString($range['start']) ?? $range['start'])
+            .'-to-'.(BikramSambat::toBsString($range['end']) ?? $range['end']).'.pdf';
 
         return $pdf->download($filename);
     }
@@ -137,9 +157,10 @@ class ReportController extends Controller
         $range = $this->resolveRange($request, $mode);
         $rows = $this->buildRows($range['start'], $range['end'], $departmentId, $search);
 
-        $filename = 'attendance-report-'.$range['start'].'-to-'.$range['end'].'.csv';
+        $filename = 'attendance-report-'.(BikramSambat::toBsString($range['start']) ?? $range['start'])
+            .'-to-'.(BikramSambat::toBsString($range['end']) ?? $range['end']).'.csv';
 
-        return response()->streamDownload(function () use ($rows): void {
+        return response()->streamDownload(function () use ($rows, $range): void {
             $handle = fopen('php://output', 'w');
             if ($handle === false) {
                 return;
@@ -147,6 +168,10 @@ class ReportController extends Controller
 
             // Write UTF-8 BOM so Excel/LibreOffice recognize Nepali Unicode
             fwrite($handle, "\xEF\xBB\xBF");
+
+            // Period header (Bikram Sambat only).
+            fputcsv($handle, ['Period', $range['label']]);
+            fputcsv($handle, []);
 
             fputcsv($handle, [
                 'Sanket No.',
@@ -282,61 +307,159 @@ class ReportController extends Controller
     }
 
     /**
+     * Resolve the requested period in Bikram Sambat, converting to Gregorian (AD)
+     * Y-m-d boundaries for the database queries while labelling everything in BS.
+     *
      * @return array{start: string, end: string, label: string}
      */
     private function resolveRange(Request $request, string $mode): array
     {
         return match ($mode) {
-            'monthly' => $this->monthlyRange($request->query('month')),
-            'yearly' => $this->yearlyRange($request->query('year')),
-            'custom' => $this->customRange($request->query('start_date'), $request->query('end_date')),
-            default => $this->dailyRange($request->query('date')),
+            'monthly' => $this->monthlyRange($request),
+            'yearly' => $this->yearlyRange($request),
+            'custom' => $this->customRange($request),
+            default => $this->dailyRange($request),
         };
     }
 
-    private function dailyRange(?string $date): array
+    /**
+     * Resolve a BS date from either the three dropdowns (prefix_year/month/day),
+     * a single `prefix_date` BS string, or a legacy AD `Y-m-d` query parameter.
+     */
+    private function resolveBsDateInput(Request $request, string $prefix, string $legacyKey): ?CarbonImmutable
     {
-        $target = $date ? CarbonImmutable::createFromFormat('Y-m-d', $date) : today();
-        $target = $target ?: today();
+        if ($request->filled($prefix.'_year')) {
+            $date = BikramSambat::fromParts(
+                $request->query($prefix.'_year'),
+                $request->query($prefix.'_month', 1),
+                $request->query($prefix.'_day', 1),
+            );
+
+            if ($date !== null) {
+                return $date;
+            }
+        }
+
+        if ($request->filled($prefix.'_date')) {
+            $date = BikramSambat::parseDate((string) $request->query($prefix.'_date'));
+
+            if ($date !== null) {
+                return $date;
+            }
+        }
+
+        $legacy = trim((string) $request->query($legacyKey, ''));
+
+        if ($legacy !== '') {
+            $parsed = CarbonImmutable::createFromFormat('!Y-m-d', $legacy);
+
+            if ($parsed instanceof CarbonImmutable) {
+                return $parsed;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array{start: string, end: string, label: string}
+     */
+    private function dailyRange(Request $request): array
+    {
+        $target = $this->resolveBsDateInput($request, 'bs', 'date') ?? today();
 
         return [
             'start' => $target->toDateString(),
             'end' => $target->toDateString(),
-            'label' => $target->format('d M, Y'),
+            'label' => BikramSambat::formatAdToBs($target) ?? $target->toDateString(),
         ];
     }
 
-    private function monthlyRange(?string $month): array
+    /**
+     * @return array{start: string, end: string, label: string}
+     */
+    private function monthlyRange(Request $request): array
     {
-        $target = $month ? CarbonImmutable::createFromFormat('Y-m', $month) : now();
-        $target = $target ?: now();
+        $bsMonth = null;
+
+        if ($request->filled('bs_year') && $request->filled('bs_month')) {
+            $bsMonth = BikramSambat::parseMonth($request->query('bs_year').'-'.$request->query('bs_month'));
+        }
+
+        if ($bsMonth === null && $request->filled('bs_month')) {
+            $bsMonth = BikramSambat::parseMonth((string) $request->query('bs_month'));
+        }
+
+        if ($bsMonth !== null) {
+            $start = BikramSambat::toAd($bsMonth['year'], $bsMonth['month'], 1);
+            $end = BikramSambat::toAd(
+                $bsMonth['year'],
+                $bsMonth['month'],
+                BikramSambat::daysInMonth($bsMonth['year'], $bsMonth['month']),
+            );
+
+            if ($start !== null && $end !== null) {
+                return [
+                    'start' => $start->toDateString(),
+                    'end' => $end->toDateString(),
+                    'label' => BikramSambat::formatMonth($bsMonth['year'], $bsMonth['month']),
+                ];
+            }
+        }
+
+        // Legacy fallback: an AD `Y-m` month parameter.
+        $legacy = trim((string) $request->query('month', ''));
+        $target = $legacy !== '' ? CarbonImmutable::createFromFormat('!Y-m', $legacy) : null;
+        $target = $target instanceof CarbonImmutable ? $target : now();
 
         return [
             'start' => $target->startOfMonth()->toDateString(),
             'end' => $target->endOfMonth()->toDateString(),
-            'label' => $target->format('F Y'),
+            'label' => BikramSambat::formatAdMonthToBs($target->startOfMonth()) ?? $target->format('F Y'),
         ];
     }
 
-    private function yearlyRange(?string $year): array
+    /**
+     * @return array{start: string, end: string, label: string}
+     */
+    private function yearlyRange(Request $request): array
     {
-        $target = $year ? CarbonImmutable::createFromFormat('Y', $year) : now();
-        $target = $target ?: now();
+        if ($request->filled('bs_year')) {
+            $bsYear = BikramSambat::parseYear($request->query('bs_year'));
+
+            if ($bsYear !== null) {
+                $start = BikramSambat::toAd($bsYear, 1, 1);
+                $end = BikramSambat::toAd($bsYear, 12, BikramSambat::daysInMonth($bsYear, 12));
+
+                if ($start !== null && $end !== null) {
+                    return [
+                        'start' => $start->toDateString(),
+                        'end' => $end->toDateString(),
+                        'label' => BikramSambat::formatYear($bsYear),
+                    ];
+                }
+            }
+        }
+
+        // Legacy fallback: an AD `Y` year parameter.
+        $legacy = trim((string) $request->query('year', ''));
+        $target = $legacy !== '' ? CarbonImmutable::createFromFormat('!Y', $legacy) : null;
+        $target = $target instanceof CarbonImmutable ? $target : now();
 
         return [
             'start' => $target->startOfYear()->toDateString(),
             'end' => $target->endOfYear()->toDateString(),
-            'label' => $target->format('Y'),
+            'label' => BikramSambat::formatYear(BikramSambat::fromAd($target->startOfYear())['year'] ?? (int) $target->format('Y')),
         ];
     }
 
-    private function customRange(?string $start, ?string $end): array
+    /**
+     * @return array{start: string, end: string, label: string}
+     */
+    private function customRange(Request $request): array
     {
-        $startDate = $start ? CarbonImmutable::createFromFormat('Y-m-d', $start) : today();
-        $startDate = $startDate ?: today();
-
-        $endDate = $end ? CarbonImmutable::createFromFormat('Y-m-d', $end) : $startDate;
-        $endDate = $endDate ?: $startDate;
+        $startDate = $this->resolveBsDateInput($request, 'bs_start', 'start_date') ?? today();
+        $endDate = $this->resolveBsDateInput($request, 'bs_end', 'end_date') ?? $startDate;
 
         if ($endDate->lessThan($startDate)) {
             $endDate = $startDate;
@@ -345,7 +468,7 @@ class ReportController extends Controller
         return [
             'start' => $startDate->toDateString(),
             'end' => $endDate->toDateString(),
-            'label' => $startDate->format('d M, Y').' &ndash; '.$endDate->format('d M, Y'),
+            'label' => BikramSambat::rangeLabel($startDate, $endDate),
         ];
     }
 }

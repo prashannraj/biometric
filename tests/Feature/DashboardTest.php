@@ -221,7 +221,8 @@ class DashboardTest extends TestCase
 
         $csv = $response->streamedContent();
         $this->assertStringContainsString('EMP PIN', $csv);
-        $this->assertStringContainsString('2026-12-01,,1001,"Aarav Sharma",,,Engineering,"Day Shift",09:32:00,17:35:00,0,0,0,483,Present', $csv);
+        // The exported row is dated in Bikram Sambat (AD 2026-12-01 === BS 2083-08-15).
+        $this->assertStringContainsString('2083-08-15,,1001,"Aarav Sharma",,,Engineering,"Day Shift",09:32:00,17:35:00,0,0,0,483,Present', $csv);
         $this->assertStringContainsString('Present', $csv);
     }
 }

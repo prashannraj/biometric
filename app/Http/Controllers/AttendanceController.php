@@ -10,6 +10,7 @@ use App\Models\Department;
 use App\Models\Employee;
 use App\Models\Shift;
 use App\Services\AttendanceCalculatorService;
+use App\Support\BikramSambat;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -57,11 +58,18 @@ class AttendanceController extends Controller
             $query->where('status', $statusFilter);
         }
 
+        $selectedBs = BikramSambat::fromAd($selectedDate);
+
         return view('attendance.daily', [
             'dailyAttendances' => $query->get(),
             'departments' => Department::query()->orderBy('name')->get(),
             'statuses' => AttendanceStatus::cases(),
             'selectedDate' => $selectedDate,
+            'selectedDateLabel' => BikramSambat::formatAdToBs($selectedDate) ?? $selectedDate,
+            'bsDate' => BikramSambat::toBsString($selectedDate),
+            'bsYear' => $selectedBs['year'] ?? null,
+            'bsMonth' => $selectedBs['month'] ?? null,
+            'bsDay' => $selectedBs['day'] ?? null,
             'search' => $search,
             'selectedDepartmentId' => is_numeric($departmentId) ? (int) $departmentId : null,
             'selectedStatus' => $statusFilter,
@@ -85,9 +93,12 @@ class AttendanceController extends Controller
             ->orderBy('employee_id')
             ->get();
 
-        $filename = "daily-attendance-{$selectedDate}.csv";
+        $bsDate = BikramSambat::toBsString($selectedDate) ?? $selectedDate;
+        $periodLabel = BikramSambat::formatAdToBs($selectedDate) ?? $selectedDate;
 
-        return response()->streamDownload(function () use ($records, $selectedDate): void {
+        $filename = "daily-attendance-{$bsDate}.csv";
+
+        return response()->streamDownload(function () use ($records, $selectedDate, $periodLabel): void {
             $handle = fopen('php://output', 'w');
             if ($handle === false) {
                 return;
@@ -96,8 +107,12 @@ class AttendanceController extends Controller
             // Write UTF-8 BOM so Excel/LibreOffice recognize Nepali Unicode
             fwrite($handle, "\xEF\xBB\xBF");
 
+            // Period header (Bikram Sambat only).
+            fputcsv($handle, ['Period', $periodLabel]);
+            fputcsv($handle, []);
+
             fputcsv($handle, [
-                'Date',
+                'Date (BS)',
                 'Sanket No.',
                 'EMP PIN',
                 'Full Name (EN)',
@@ -115,8 +130,10 @@ class AttendanceController extends Controller
             ]);
 
             foreach ($records as $record) {
+                $adDate = $record->attendance_date?->toDateString() ?? $selectedDate;
+
                 fputcsv($handle, [
-                    $this->utf8($record->attendance_date?->toDateString() ?? $selectedDate),
+                    $this->utf8(BikramSambat::toBsString($adDate) ?? $adDate),
                     $this->utf8($record->employee?->sanket_number ?? ''),
                     $this->utf8($record->employee?->emp_pin ?? ''),
                     $this->utf8($record->employee?->full_name_en ?? $record->employee?->full_name ?? ''),
@@ -160,13 +177,36 @@ class AttendanceController extends Controller
     }
 
     /**
-     * Resolve the selected date from the request.
+     * Resolve the selected day as a Gregorian (AD) Y-m-d string.
      *
-     * If a valid 'date' query parameter is provided, it will be parsed and returned.
-     * Otherwise, today's date is returned as the default.
+     * The UI submits Bikram Sambat values (`bs_year`/`bs_month`/`bs_day` dropdowns or a
+     * single `bs_date`), which are converted to AD here. A legacy AD `date` parameter is
+     * still honoured so existing links/redirects keep working.
      */
     protected function resolveSelectedDate(Request $request): string
     {
+        $bsDate = trim((string) $request->query('bs_date', ''));
+
+        if ($bsDate !== '') {
+            $ad = BikramSambat::parseDate($bsDate);
+
+            if ($ad !== null) {
+                return $ad->toDateString();
+            }
+        }
+
+        if ($request->filled('bs_year')) {
+            $ad = BikramSambat::fromParts(
+                $request->query('bs_year'),
+                $request->query('bs_month', 1),
+                $request->query('bs_day', 1),
+            );
+
+            if ($ad !== null) {
+                return $ad->toDateString();
+            }
+        }
+
         $trimmed = trim((string) $request->query('date', ''));
 
         if ($trimmed === '') {

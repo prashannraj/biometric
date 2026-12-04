@@ -42,11 +42,11 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label for="start_date" class="block text-xs font-medium text-slate-700 mb-1">Start Date *</label>
-                        <input id="start_date" name="start_date" type="date" value="{{ old('start_date', today()->toDateString()) }}" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                        @include('partials.bs-date-fields', ['prefix' => 'bs_start', 'bsYear' => old('bs_start_year'), 'bsMonth' => old('bs_start_month'), 'bsDay' => old('bs_start_day'), 'withMonth' => true, 'showDay' => true])
                     </div>
                     <div>
                         <label for="end_date" class="block text-xs font-medium text-slate-700 mb-1">End Date *</label>
-                        <input id="end_date" name="end_date" type="date" value="{{ old('end_date', today()->toDateString()) }}" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                        @include('partials.bs-date-fields', ['prefix' => 'bs_end', 'bsYear' => old('bs_end_year'), 'bsMonth' => old('bs_end_month'), 'bsDay' => old('bs_end_day'), 'withMonth' => true, 'showDay' => true])
                     </div>
                 </div>
 

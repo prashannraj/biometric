@@ -3,25 +3,28 @@
 <head>
     <meta charset="utf-8">
     <title>Attendance Report - {{ $label }}</title>
+    <?php $npFontRegular = str_replace('\\', '/', storage_path('fonts/NotoSansDevanagari-Regular.ttf')); ?>
+    <?php $npFontBold = str_replace('\\', '/', storage_path('fonts/NotoSansDevanagari-Bold.ttf')); ?>
     <style>
-        @php($npFontRegular = str_replace('\\', '/', storage_path('fonts/NotoSansDevanagari-Regular.ttf')))
-        @php($npFontBold = str_replace('\\', '/', storage_path('fonts/NotoSansDevanagari-Bold.ttf')))
         @font-face {
             font-family: 'NotoSansDevanagari';
             font-style: normal;
             font-weight: normal;
-            src: url("{{ $npFontRegular }}") format("truetype");
+            src: url("<?php echo $npFontRegular; ?>") format("truetype");
         }
         @font-face {
             font-family: 'NotoSansDevanagari';
             font-style: normal;
             font-weight: bold;
-            src: url("{{ $npFontBold }}") format("truetype");
+            src: url("<?php echo $npFontBold; ?>") format("truetype");
         }
         @page { size: A4 landscape; margin: 12mm; }
-        * { box-sizing: border-box; }
+        * {
+            box-sizing: border-box;
+            font-family: 'DejaVu Sans', 'NotoSansDevanagari', sans-serif;
+        }
         body {
-            font-family: 'DejaVu Sans', sans-serif;
+            font-family: 'DejaVu Sans', 'NotoSansDevanagari', sans-serif;
             font-size: 10px;
             color: #1e293b;
             margin: 0;
@@ -48,6 +51,10 @@
             text-align: left;
         }
         table.data td { font-size: 8.5px; padding: 4px 6px; border: 1px solid #cbd5e1; color: #334155; }
+        /* Ensure the Devanagari font is available for every table cell (designation, names, ...). */
+        table.data th,
+        table.data td,
+        table.signatories td { font-family: 'DejaVu Sans', 'NotoSansDevanagari', sans-serif; }
         table.data tr:nth-child(even) td { background: #f8fafc; }
         .text-center { text-align: center; }
         .text-right { text-align: right; }
@@ -61,6 +68,12 @@
     </style>
 </head>
 <body>
+    <?php
+        // Normalise every string to valid UTF-8 so DomPDF never renders missing-glyph boxes.
+        $u = static fn ($value): string => $value === null || $value === ''
+            ? ''
+            : mb_convert_encoding((string) $value, 'UTF-8', 'UTF-8');
+    ?>
     <div class="page">
         <div class="office">
             <h1>{{ $office->office_name ?? config('app.name') }}</h1>
@@ -80,7 +93,7 @@
                     @endif
                 </td>
                 <td class="right">
-                    <div>Generated: {{ now()->format('d M, Y H:i') }}</div>
+                    <div>Generated: {{ \App\Support\BikramSambat::formatAdToBs(now()) ?? now()->toDateString() }} {{ now()->format('H:i') }}</div>
                     <div>Employees: {{ count($rows) }}</div>
                 </td>
             </tr>
@@ -106,14 +119,14 @@
             </thead>
             <tbody>
                 @forelse ($rows as $row)
-                    @php($emp = $row['employee'])
+                    <?php $emp = $row['employee']; ?>
                     <tr>
-                        <td>{{ $emp->sanket_number ?? '—' }}</td>
-                        <td>{{ $emp->emp_pin }}</td>
-                        <td>{{ $emp->full_name_en ?? $emp->full_name }}</td>
-                        <td class="name-np">{{ $emp->full_name_ne ?? '—' }}</td>
-                        <td>{{ $emp->designation?->title ?? '—' }}</td>
-                        <td>{{ $emp->department?->name ?? '—' }}</td>
+                        <td>{{ $u($emp->sanket_number ?? '—') }}</td>
+                        <td>{{ $u($emp->emp_pin) }}</td>
+                        <td>{{ $u($emp->full_name_en ?? $emp->full_name) }}</td>
+                        <td class="name-np">{{ $u($emp->full_name_ne ?? '—') }}</td>
+                        <td>{{ $u($emp->designation?->title ?? '—') }}</td>
+                        <td>{{ $u($emp->department?->name ?? '—') }}</td>
                         <td class="text-center">{{ $row['present_days'] }}</td>
                         <td class="text-center">{{ $row['late_days'] }}</td>
                         <td class="text-center">{{ $row['absent_days'] }}</td>
@@ -136,8 +149,8 @@
                     <div class="sig-line"></div>
                     <div class="sig-label">Prepared By <span class="np">(तयार गर्ने)</span></div>
                     @if ($preparedBy)
-                        <div>{{ $preparedBy->display_name }}</div>
-                        <div class="sig-detail">{{ $preparedBy->designation?->title ?? '—' }} · {{ $preparedBy->sanket_number ?? '—' }}</div>
+                        <div>{{ $u($preparedBy->display_name) }}</div>
+                        <div class="sig-detail">{{ $u($preparedBy->designation?->title ?? '—') }} · {{ $u($preparedBy->sanket_number ?? '—') }}</div>
                     @else
                         <div class="sig-detail">____________________</div>
                     @endif
@@ -146,8 +159,8 @@
                     <div class="sig-line"></div>
                     <div class="sig-label">Approved By <span class="np">(स्वीकृत गर्ने)</span></div>
                     @if ($approvedBy)
-                        <div>{{ $approvedBy->display_name }}</div>
-                        <div class="sig-detail">{{ $approvedBy->designation?->title ?? '—' }} · {{ $approvedBy->sanket_number ?? '—' }}</div>
+                        <div>{{ $u($approvedBy->display_name) }}</div>
+                        <div class="sig-detail">{{ $u($approvedBy->designation?->title ?? '—') }} · {{ $u($approvedBy->sanket_number ?? '—') }}</div>
                     @else
                         <div class="sig-detail">____________________</div>
                     @endif
@@ -156,7 +169,7 @@
         </table>
 
         <div class="footer">
-            Generated by {{ config('app.name') }} &middot; {{ $office->office_name ?? config('app.name') }} &middot; {{ now()->format('Y-m-d H:i') }}
+            Generated by {{ config('app.name') }} &middot; {{ $office->office_name ?? config('app.name') }} &middot; {{ \App\Support\BikramSambat::formatAdToBs(now()) ?? now()->toDateString() }} {{ now()->format('H:i') }}
         </div>
     </div>
 </body>

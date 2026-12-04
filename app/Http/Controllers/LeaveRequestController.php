@@ -11,6 +11,7 @@ use App\Models\DailyAttendance;
 use App\Models\Employee;
 use App\Models\LeaveCategory;
 use App\Models\LeaveRequest;
+use App\Support\BikramSambat;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonPeriod;
 use Illuminate\Http\RedirectResponse;
@@ -63,20 +64,49 @@ class LeaveRequestController extends Controller
         $validated = $request->validate([
             'employee_id' => ['required', 'integer', 'exists:employees,id'],
             'leave_category_id' => ['required', 'integer', 'exists:leave_categories,id'],
-            'start_date' => ['required', 'date'],
-            'end_date' => ['required', 'date', 'after_or_equal:start_date'],
+            'bs_start_year' => ['required', 'integer', 'min:'.BikramSambat::MIN_YEAR.'', 'max:'.BikramSambat::MAX_YEAR.''],
+            'bs_start_month' => ['required', 'integer', 'min:1', 'max:12'],
+            'bs_start_day' => ['required', 'integer', 'min:1', 'max:31'],
+            'bs_end_year' => ['required', 'integer', 'min:'.BikramSambat::MIN_YEAR.'', 'max:'.BikramSambat::MAX_YEAR.''],
+            'bs_end_month' => ['required', 'integer', 'min:1', 'max:12'],
+            'bs_end_day' => ['required', 'integer', 'min:1', 'max:31'],
             'reason' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $startDate = CarbonImmutable::parse($validated['start_date'])->startOfDay();
-        $endDate = CarbonImmutable::parse($validated['end_date'])->startOfDay();
-        $totalDays = (int) $startDate->diffInDays($endDate) + 1;
+        // Convert BS dates to AD
+        $startAd = BikramSambat::fromParts(
+            $validated['bs_start_year'],
+            $validated['bs_start_month'],
+            $validated['bs_start_day']
+        );
+
+        $endAd = BikramSambat::fromParts(
+            $validated['bs_end_year'],
+            $validated['bs_end_month'],
+            $validated['bs_end_day']
+        );
+
+        // Validate that both dates are valid BS dates
+        if ($startAd === null || $endAd === null) {
+            return back()
+                ->withErrors(['date' => 'Invalid Bikram Sambat date selected.'])
+                ->withInput();
+        }
+
+        // Validate start_date <= end_date using AD dates
+        if ($endAd->lessThan($startAd)) {
+            return back()
+                ->withErrors(['date' => 'End date must be after or equal to start date.'])
+                ->withInput();
+        }
+
+        $totalDays = (int) $startAd->diffInDays($endAd) + 1;
 
         LeaveRequest::query()->create([
             'employee_id' => (int) $validated['employee_id'],
             'leave_category_id' => (int) $validated['leave_category_id'],
-            'start_date' => $startDate->toDateString(),
-            'end_date' => $endDate->toDateString(),
+            'start_date' => $startAd->toDateString(),
+            'end_date' => $endAd->toDateString(),
             'total_days' => $totalDays,
             'reason' => isset($validated['reason']) ? trim($validated['reason']) : null,
             'status' => LeaveRequestStatus::Pending,

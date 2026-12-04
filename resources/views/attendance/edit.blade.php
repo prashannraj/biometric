@@ -136,7 +136,7 @@
 
                 <div>
                     <label for="attendance_date" class="block text-xs font-medium text-slate-700 mb-1">Date</label>
-                    <input type="date" id="attendance_date" name="attendance_date" value="{{ old('attendance_date', $record->attendance_date?->toDateString()) }}" required x-model="attendanceDate" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                    @include('partials.bs-date-fields', ['prefix' => 'attendance', 'bsYear' => old('bs_year'), 'bsMonth' => old('bs_month'), 'bsDay' => old('bs_day'), 'withMonth' => false, 'showDay' => true])
                 </div>
 
                 <div>

@@ -6,10 +6,10 @@
     <div class="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
             <h1 class="text-2xl font-bold text-slate-900">Daily Attendance Report</h1>
-            <p class="text-sm text-slate-500">Attendance summary calculated for {{ $selectedDate }}.</p>
+            <p class="text-sm text-slate-500">Attendance summary calculated for {{ $selectedDateLabel }} (BS).</p>
         </div>
         <a
-            href="{{ route('attendance.export', ['date' => $selectedDate]) }}"
+            href="{{ route('attendance.export', array_filter(['bs_date' => $bsDate])) }}"
             class="inline-flex items-center rounded-lg bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition"
         >
             Export Daily CSV
@@ -61,7 +61,7 @@
     <div class="w-full overflow-x-auto rounded-lg border border-slate-200 bg-white mt-4">
         <div class="px-6 py-4 border-b border-slate-200">
             <form method="GET" action="{{ route('attendance.daily') }}" class="flex flex-wrap items-center gap-3">
-                <input type="date" name="date" value="{{ $selectedDate }}" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm">
+                @include('partials.bs-date-fields', ['prefix' => 'bs', 'bsYear' => $bsYear, 'bsMonth' => $bsMonth, 'bsDay' => $bsDay, 'withMonth' => true, 'showDay' => true])
                 <select name="department_id" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm w-full max-w-md">
                     <option value="">All Departments</option>
                     @foreach ($departments as $department)
@@ -152,7 +152,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="11" class="px-6 py-8 text-center text-slate-500">No daily attendance records found for {{ $selectedDate }}.</td>
+                            <td colspan="11" class="px-6 py-8 text-center text-slate-500">No daily attendance records found for {{ $selectedDateLabel }}.</td>
                         </tr>
                     @endforelse
                 </tbody>
