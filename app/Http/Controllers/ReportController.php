@@ -97,6 +97,11 @@ class ReportController extends Controller
         $approvedBy = $approvedById ? Employee::query()->find($approvedById) : null;
         $office = OfficeSetting::current();
 
+        $fontDir = storage_path('fonts');
+        if (! is_dir($fontDir)) {
+            mkdir($fontDir, 0o755, true);
+        }
+
         $pdf = Pdf::loadView('reports.pdf', [
             'mode' => $mode,
             'label' => $range['label'],
@@ -108,7 +113,11 @@ class ReportController extends Controller
             'approvedBy' => $approvedBy,
             'office' => $office,
             'rows' => $rows,
-        ])->setPaper('a4', 'landscape');
+        ])
+            ->setPaper('a4', 'landscape')
+            ->setOption('fontDir', $fontDir)
+            ->setOption('fontCache', $fontDir)
+            ->setOption('chroot', base_path());
 
         $filename = 'attendance-report-'.$range['start'].'-to-'.$range['end'].'.pdf';
 

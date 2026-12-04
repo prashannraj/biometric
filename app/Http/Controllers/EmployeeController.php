@@ -39,6 +39,8 @@ class EmployeeController extends Controller
         if ($search !== '') {
             $query->where(function ($q) use ($search): void {
                 $q->where('full_name', 'like', "%{$search}%")
+                    ->orWhere('full_name_en', 'like', "%{$search}%")
+                    ->orWhere('full_name_ne', 'like', "%{$search}%")
                     ->orWhere('emp_pin', 'like', "%{$search}%")
                     ->orWhere('sanket_number', 'like', "%{$search}%");
             });
@@ -73,10 +75,14 @@ class EmployeeController extends Controller
         $validated = $this->validateEmployee($request);
 
         [$employee, $recalculatedDays, $queuedDevices] = DB::transaction(function () use ($request, $validated): array {
+            $names = $this->resolveNames($validated);
+
             $employee = Employee::query()->create([
                 'emp_pin' => trim($validated['emp_pin']),
                 'sanket_number' => $this->nullableTrim($validated['sanket_number'] ?? null),
-                'full_name' => trim($validated['full_name']),
+                'full_name' => $names['full_name'],
+                'full_name_en' => $names['full_name_en'],
+                'full_name_ne' => $names['full_name_ne'],
                 'email' => $this->nullableTrim($validated['email'] ?? null),
                 'phone' => $this->nullableTrim($validated['phone'] ?? null),
                 'department_id' => $validated['department_id'] ?? null,
@@ -109,10 +115,14 @@ class EmployeeController extends Controller
         $originalShiftId = $employee->shift_id;
 
         [$recalculatedDays, $queuedDevices] = DB::transaction(function () use ($request, $employee, $validated, $originalPin, $originalShiftId): array {
+            $names = $this->resolveNames($validated);
+
             $employee->update([
                 'emp_pin' => trim($validated['emp_pin']),
                 'sanket_number' => $this->nullableTrim($validated['sanket_number'] ?? null),
-                'full_name' => trim($validated['full_name']),
+                'full_name' => $names['full_name'],
+                'full_name_en' => $names['full_name_en'],
+                'full_name_ne' => $names['full_name_ne'],
                 'email' => $this->nullableTrim($validated['email'] ?? null),
                 'phone' => $this->nullableTrim($validated['phone'] ?? null),
                 'department_id' => $validated['department_id'] ?? null,
@@ -176,7 +186,8 @@ class EmployeeController extends Controller
                 'max:50',
                 Rule::unique('employees', 'sanket_number')->ignore($employee?->id),
             ],
-            'full_name' => ['required', 'string', 'max:255'],
+            'full_name_en' => ['required', 'string', 'max:255'],
+            'full_name_ne' => ['nullable', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
             'department_id' => ['nullable', 'integer', 'exists:departments,id'],
@@ -197,5 +208,23 @@ class EmployeeController extends Controller
         $trimmed = trim($value);
 
         return $trimmed !== '' ? $trimmed : null;
+    }
+
+    /**
+     * Resolve the synced full_name together with the explicit English/Nepali name fields.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array{full_name: string, full_name_en: ?string, full_name_ne: ?string}
+     */
+    private function resolveNames(array $validated): array
+    {
+        $fullNameEn = $this->nullableTrim($validated['full_name_en'] ?? null);
+        $fullNameNe = $this->nullableTrim($validated['full_name_ne'] ?? null);
+
+        return [
+            'full_name' => $fullNameEn ?: (string) $fullNameNe,
+            'full_name_en' => $fullNameEn,
+            'full_name_ne' => $fullNameNe,
+        ];
     }
 }

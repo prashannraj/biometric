@@ -9,6 +9,7 @@ use App\Models\DailyAttendance;
 use App\Models\Department;
 use App\Models\Employee;
 use App\Models\Shift;
+use App\Services\AttendanceCalculatorService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,6 +19,10 @@ use Throwable;
 
 class AttendanceController extends Controller
 {
+    public function __construct(
+        private readonly AttendanceCalculatorService $attendanceCalculator,
+    ) {}
+
     /**
      * Display the daily attendance report with date, department, status, and search filters.
      */
@@ -191,14 +196,24 @@ class AttendanceController extends Controller
         ]);
     }
 
-    /** Update a daily attendance record manually (Super Admin only). */
+    /** Update a daily attendance record manually (Super Admin / authorized Admin). */
     public function update(Request $request, DailyAttendance $dailyAttendance): RedirectResponse
     {
-        if (! auth()->user()?->can('edit_attendance')) {
-            return back()->withErrors(['attendance' => 'Unauthorized: Super Admin access required.']);
+        if (! $request->user()?->can('edit_attendance')) {
+            abort(403, 'Unauthorized: Super Admin access required.');
+        }
+
+        // Normalize <input type="datetime-local"> values (2026-12-02T09:32) into a parseable format.
+        foreach (['first_in', 'last_out'] as $field) {
+            $value = $request->input($field);
+            if (is_string($value)) {
+                $request->merge([$field => trim(str_replace('T', ' ', $value)) ?: null]);
+            }
         }
 
         $validated = $request->validate([
+            'attendance_date' => ['required', 'date_format:Y-m-d'],
+            'shift_id' => ['nullable', 'integer', 'exists:shifts,id'],
             'first_in' => ['nullable', 'date_format:Y-m-d H:i'],
             'last_out' => ['nullable', 'date_format:Y-m-d H:i'],
             'late_minutes' => ['nullable', 'integer', 'min:0'],
@@ -209,32 +224,92 @@ class AttendanceController extends Controller
             'remarks' => ['nullable', 'string', 'max:500'],
         ]);
 
+        $dateString = $validated['attendance_date'];
+
+        // Prevent clobbering another record when the attendance date is moved.
+        $conflict = DailyAttendance::query()
+            ->where('employee_id', $dailyAttendance->employee_id)
+            ->whereDate('attendance_date', $dateString)
+            ->whereKeyNot($dailyAttendance->getKey())
+            ->exists();
+
+        if ($conflict) {
+            return back()
+                ->withErrors(['attendance_date' => 'Another attendance record already exists for this employee on the selected date.'])
+                ->withInput();
+        }
+
+        $firstIn = ($validated['first_in'] ?? null) ? CarbonImmutable::parse($validated['first_in']) : null;
+        $lastOut = ($validated['last_out'] ?? null) ? CarbonImmutable::parse($validated['last_out']) : null;
+
+        // Authoritatively derive worked/late/early/overtime minutes & status from the punches
+        // against the selected shift (defaulting to the employee's assigned shift). Explicitly
+        // supplied values act as overrides.
+        $dailyAttendance->loadMissing('employee.shift');
+
+        if (array_key_exists('shift_id', $validated)) {
+            // The form was submitted with an explicit shift choice; an empty value means "no shift".
+            $shift = $validated['shift_id'] !== null
+                ? Shift::query()->find($validated['shift_id'])
+                : null;
+        } else {
+            $shift = $dailyAttendance->employee?->shift;
+        }
+
+        $metrics = $this->attendanceCalculator->calculateMetrics(
+            $shift,
+            $dateString,
+            $firstIn,
+            $lastOut,
+        );
+
+        $resolveMinutes = static fn (int|string|null $submitted, int $computed): int => ($submitted === null || $submitted === '')
+            ? $computed
+            : (int) $submitted;
+
+        // Respect an explicit Leave/Holiday/Absent; otherwise derive Late vs Present from the shift,
+        // and fall back to Absent when there is no check-in at all.
+        $status = $validated['status'];
+        if (! in_array($status, ['Absent', 'Leave', 'Holiday'], true)) {
+            $status = $firstIn === null ? 'Absent' : $metrics['status']->value;
+        }
+
         $dailyAttendance->update([
-            'first_in' => $validated['first_in'] ?? null,
-            'last_out' => $validated['last_out'] ?? null,
-            'late_minutes' => $validated['late_minutes'] ?? 0,
-            'early_leave_minutes' => $validated['early_leave_minutes'] ?? 0,
-            'overtime_minutes' => $validated['overtime_minutes'] ?? 0,
-            'worked_minutes' => $validated['worked_minutes'] ?? 0,
-            'status' => $validated['status'],
+            'attendance_date' => $dateString,
+            'first_in' => $firstIn,
+            'last_out' => $lastOut,
+            'late_minutes' => $resolveMinutes($validated['late_minutes'] ?? null, $metrics['late_minutes']),
+            'early_leave_minutes' => $resolveMinutes($validated['early_leave_minutes'] ?? null, $metrics['early_leave_minutes']),
+            'overtime_minutes' => $resolveMinutes($validated['overtime_minutes'] ?? null, $metrics['overtime_minutes']),
+            'worked_minutes' => $resolveMinutes($validated['worked_minutes'] ?? null, $metrics['worked_minutes']),
+            'status' => $status,
             'remarks' => $validated['remarks'] ?? null,
         ]);
 
         return redirect()
-            ->route('attendance.daily', ['date' => $dailyAttendance->attendance_date])
-            ->with('status', "Attendance updated for {$dailyAttendance->employee->full_name} on {$dailyAttendance->attendance_date}.");
+            ->route('attendance.daily', ['date' => $dailyAttendance->attendance_date?->toDateString() ?? $dateString])
+            ->with('status', "Attendance updated for {$dailyAttendance->employee->full_name} on {$dateString}.");
     }
 
-    /** Import monthly attendance CSV for a target month. */
+    /**
+     * Import a monthly attendance CSV for a target month.
+     *
+     * Expected (flexible) columns: emp_pin / PIN / Device PIN / Sanket No., date (or day),
+     * first_in / punch_in, last_out / punch_out, status, and optional late/early/overtime/worked minutes & remarks.
+     */
     public function importCsv(Request $request): RedirectResponse
     {
+        if (! $request->user()?->can('edit_attendance')) {
+            abort(403, 'Unauthorized: Super Admin access required.');
+        }
+
         $validated = $request->validate([
             'csv_file' => ['required', 'file', 'mimes:csv,txt'],
             'month' => ['required', 'date_format:Y-m'],
         ]);
 
         $month = $validated['month'];
-        $startDate = CarbonImmutable::createFromFormat('Y-m', $month)->startOfMonth();
+        $startDate = CarbonImmutable::createFromFormat('!Y-m', $month)->startOfMonth();
         $endDate = $startDate->copy()->endOfMonth();
 
         $handle = fopen($request->file('csv_file')->getRealPath(), 'r');
@@ -245,60 +320,101 @@ class AttendanceController extends Controller
         $header = fgetcsv($handle);
         if ($header === false) {
             fclose($handle);
+
             return back()->withErrors(['csv_file' => 'CSV file is empty.']);
         }
 
+        $columns = array_map(fn ($column) => $this->normalizeHeader((string) $column), $header);
+
+        // Index employees by PIN and Sanket number for lookups.
+        $employeesByPin = Employee::query()->get()->keyBy(fn (Employee $employee) => strtolower((string) $employee->emp_pin));
+        $employeesBySanket = Employee::query()
+            ->whereNotNull('sanket_number')
+            ->get()
+            ->keyBy(fn (Employee $employee) => strtolower((string) $employee->sanket_number));
+
         $imported = 0;
+        $created = 0;
+        $updated = 0;
         $skipped = 0;
 
         while (($row = fgetcsv($handle)) !== false) {
-            $data = array_combine($header, $row);
-            if ($data === false) {
+            if ($this->rowIsEmpty($row)) {
                 continue;
             }
 
-            $empPin = trim($data['emp_pin'] ?? $data['PIN'] ?? $data['Device PIN'] ?? '');
-            $dateStr = trim($data['date'] ?? $data['attendance_date'] ?? '');
-            $firstIn = trim($data['first_in'] ?? $data['punch_in'] ?? '');
-            $lastOut = trim($data['last_out'] ?? $data['punch_out'] ?? '');
-            $status = trim($data['status'] ?? 'Present');
+            $data = [];
+            foreach ($columns as $index => $key) {
+                if ($key === '') {
+                    continue;
+                }
+                $data[$key] = $row[$index] ?? null;
+            }
 
-            if ($empPin === '' || $dateStr === '') {
+            $identifier = strtolower(trim((string) (
+                $data['emp_pin'] ?? $data['pin'] ?? $data['device_pin']
+                ?? $data['sanket_number'] ?? $data['sanket_no'] ?? $data['sanket'] ?? ''
+            )));
+            $dateValue = trim((string) ($data['date'] ?? $data['attendance_date'] ?? $data['day'] ?? ''));
+
+            if ($identifier === '' || $dateValue === '') {
                 $skipped++;
                 continue;
             }
 
-            $date = CarbonImmutable::createFromFormat('Y-m-d', $dateStr);
-            if ($date === null || $date->lessThan($startDate) || $date->greaterThan($endDate)) {
-                $skipped++;
-                continue;
-            }
-
-            $employee = Employee::query()->where('emp_pin', $empPin)->first();
+            $employee = $employeesByPin->get($identifier) ?? $employeesBySanket->get($identifier);
             if ($employee === null) {
                 $skipped++;
                 continue;
             }
 
-            $firstInDt = $firstIn !== '' ? CarbonImmutable::createFromFormat('Y-m-d H:i', $date->toDateString().' '.$firstIn) : null;
-            $lastOutDt = $lastOut !== '' ? CarbonImmutable::createFromFormat('Y-m-d H:i', $date->toDateString().' '.$lastOut) : null;
+            $date = $this->parseDate($dateValue, $startDate);
+            if ($date === null || $date->lessThan($startDate) || $date->greaterThan($endDate)) {
+                $skipped++;
+                continue;
+            }
 
-            DailyAttendance::query()->updateOrCreate(
-                [
+            $firstIn = $this->parseTime($data['first_in'] ?? $data['punch_in'] ?? $data['in_time'] ?? $data['time_in'] ?? null, $date);
+            $lastOut = $this->parseTime($data['last_out'] ?? $data['punch_out'] ?? $data['out_time'] ?? $data['time_out'] ?? null, $date);
+
+            $workedMinutes = $data['worked_minutes'] ?? null;
+            if (($workedMinutes === null || $workedMinutes === '') && $firstIn !== null && $lastOut !== null && $lastOut->greaterThan($firstIn)) {
+                $workedMinutes = (int) $firstIn->diffInMinutes($lastOut);
+            }
+
+            $status = trim((string) ($data['status'] ?? ''));
+            if (! in_array($status, ['Present', 'Late', 'Absent', 'Leave', 'Holiday'], true)) {
+                $status = $firstIn !== null ? 'Present' : 'Absent';
+            }
+
+            // Match on the calendar day so re-imports update the existing row instead of
+            // inserting a duplicate (the stored value serializes as a full datetime).
+            $existing = DailyAttendance::query()
+                ->where('employee_id', $employee->id)
+                ->whereDate('attendance_date', $date->toDateString())
+                ->first();
+
+            $attributes = [
+                'first_in' => $firstIn,
+                'last_out' => $lastOut,
+                'late_minutes' => (int) ($data['late_minutes'] ?? 0),
+                'early_leave_minutes' => (int) ($data['early_leave_minutes'] ?? 0),
+                'overtime_minutes' => (int) ($data['overtime_minutes'] ?? 0),
+                'worked_minutes' => (int) ($workedMinutes ?? 0),
+                'status' => $status,
+                'remarks' => $data['remarks'] ?? null,
+            ];
+
+            if ($existing !== null) {
+                $existing->update($attributes);
+                $updated++;
+            } else {
+                DailyAttendance::query()->create($attributes + [
                     'employee_id' => $employee->id,
                     'attendance_date' => $date->toDateString(),
-                ],
-                [
-                    'first_in' => $firstInDt,
-                    'last_out' => $lastOutDt,
-                    'late_minutes' => (int) ($data['late_minutes'] ?? 0),
-                    'early_leave_minutes' => (int) ($data['early_leave_minutes'] ?? 0),
-                    'overtime_minutes' => (int) ($data['overtime_minutes'] ?? 0),
-                    'worked_minutes' => (int) ($data['worked_minutes'] ?? 0),
-                    'status' => in_array($status, ['Present', 'Late', 'Absent', 'Leave', 'Holiday']) ? $status : 'Present',
-                    'remarks' => $data['remarks'] ?? null,
-                ]
-            );
+                ]);
+                $created++;
+            }
 
             $imported++;
         }
@@ -307,6 +423,105 @@ class AttendanceController extends Controller
 
         return redirect()
             ->route('attendance.daily', ['date' => $startDate->toDateString()])
-            ->with('status', "CSV import complete: {$imported} record(s) imported, {$skipped} record(s) skipped.");
+            ->with('status', "Monthly CSV import for {$month}: {$imported} row(s) processed ({$created} created, {$updated} updated, {$skipped} skipped).");
+    }
+
+    /**
+     * Normalize a CSV header cell into a snake_case lookup key (strips UTF-8 BOM).
+     */
+    private function normalizeHeader(string $column): string
+    {
+        $column = preg_replace('/^\xEF\xBB\xBF/', '', $column) ?? $column;
+        $column = strtolower(trim($column));
+        $column = preg_replace('/[^a-z0-9]+/', '_', $column) ?? $column;
+
+        return trim($column, '_');
+    }
+
+    /**
+     * Whether every cell in the row is empty.
+     *
+     * @param  array<int, string|null>  $row
+     */
+    private function rowIsEmpty(array $row): bool
+    {
+        foreach ($row as $cell) {
+            if (trim((string) $cell) !== '') {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Parse a date cell, supporting full dates and bare day-of-month values.
+     */
+    private function parseDate(string $value, CarbonImmutable $monthAnchor): ?CarbonImmutable
+    {
+        $value = trim($value);
+
+        if (preg_match('/^\d{1,2}$/', $value) === 1) {
+            $day = (int) $value;
+            if ($day < 1 || $day > $monthAnchor->daysInMonth) {
+                return null;
+            }
+
+            return $monthAnchor->setDay($day)->startOfDay();
+        }
+
+        foreach (['Y-m-d', 'Y/m/d', 'd/m/Y', 'd-m-Y', 'm/d/Y'] as $format) {
+            try {
+                $parsed = CarbonImmutable::createFromFormat('!'.$format, $value);
+                if ($parsed !== false && $parsed->format($format) === $value) {
+                    return $parsed->startOfDay();
+                }
+            } catch (Throwable) {
+                // try the next format
+            }
+        }
+
+        try {
+            return CarbonImmutable::parse($value)->startOfDay();
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Parse a time cell, supporting full datetimes and time-only values.
+     */
+    private function parseTime(mixed $value, CarbonImmutable $date): ?CarbonImmutable
+    {
+        $raw = trim((string) $value);
+        if ($raw === '') {
+            return null;
+        }
+
+        if (preg_match('/\d{4}-\d{2}-\d{2}/', $raw) === 1) {
+            try {
+                return CarbonImmutable::parse($raw);
+            } catch (Throwable) {
+                return null;
+            }
+        }
+
+        $normalized = strtoupper($raw);
+        foreach (['H:i:s', 'H:i', 'G:i', 'G:i:s', 'g:i A', 'g:i:s A', 'g:iA'] as $format) {
+            try {
+                $time = CarbonImmutable::createFromFormat('!'.$format, $normalized);
+                if ($time !== false) {
+                    return $date->setTime((int) $time->format('H'), (int) $time->format('i'), (int) $time->format('s'));
+                }
+            } catch (Throwable) {
+                // try the next format
+            }
+        }
+
+        try {
+            return CarbonImmutable::parse($date->toDateString().' '.$raw);
+        } catch (Throwable) {
+            return null;
+        }
     }
 }

@@ -5,7 +5,7 @@
 @section('content')
     <div class="mb-6">
         <h1 class="text-2xl font-bold text-slate-900">Master Setup &amp; HR Configuration</h1>
-        <p class="text-sm text-slate-500">Configure Office Profile, Departments, Employee Posts (Designations), and Leave Categories.</p>
+        <p class="text-sm text-slate-500">Configure Office Profile, Departments, Employee Posts (Designations), Work Shifts, and Leave Categories.</p>
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -179,6 +179,92 @@
                         </form>
                     </div>
                 @endforeach
+            </div>
+        </div>
+
+        {{-- Work Shifts CRUD --}}
+        <div class="bg-white rounded-xl border border-slate-200 p-6 shadow-sm" x-data="{ editShift: null }">
+            <h2 class="text-base font-semibold text-slate-900 mb-1">Work Shifts</h2>
+            <p class="text-xs text-slate-500 mb-4">Shift timings are used to calculate late, early-leave, and overtime minutes.</p>
+
+            @error('shift')
+                <div class="mb-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">{{ $message }}</div>
+            @enderror
+
+            <form method="POST" action="{{ route('setup.shifts.store') }}" class="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4 items-center">
+                @csrf
+                <input name="name" type="text" required placeholder="Shift Name (e.g. Day Shift)" class="col-span-2 sm:col-span-3 rounded-lg border border-slate-300 px-3 py-1.5 text-sm">
+                <div>
+                    <label class="block text-[10px] font-medium text-slate-500 mb-0.5">Start Time</label>
+                    <input name="start_time" type="time" value="09:30" required class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-medium text-slate-500 mb-0.5">End Time</label>
+                    <input name="end_time" type="time" value="17:30" required class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-medium text-slate-500 mb-0.5">Overtime After (min)</label>
+                    <input name="overtime_after_minutes" type="number" min="0" value="30" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-medium text-slate-500 mb-0.5">Late Grace (min)</label>
+                    <input name="grace_in_minutes" type="number" min="0" value="15" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-medium text-slate-500 mb-0.5">Early-out Grace (min)</label>
+                    <input name="grace_out_minutes" type="number" min="0" value="10" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
+                </div>
+                <button type="submit" class="self-end rounded-lg bg-slate-900 hover:bg-slate-800 px-3.5 py-1.5 text-sm font-medium text-white">Add Shift</button>
+            </form>
+
+            <div class="divide-y divide-slate-200">
+                @forelse ($shifts as $shift)
+                    <div class="py-2.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <div>
+                                <span class="text-sm font-medium text-slate-800">{{ $shift->name }}</span>
+                                <span class="ml-1.5 font-mono text-xs text-slate-500">{{ substr($shift->start_time, 0, 5) }}–{{ substr($shift->end_time, 0, 5) }}</span>
+                                <span class="ml-1 text-xs text-slate-400">· grace {{ $shift->grace_in_minutes }}m · OT after {{ $shift->overtime_after_minutes }}m · {{ $shift->employees_count }} emp</span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button type="button" @click="editShift = editShift === {{ $shift->id }} ? null : {{ $shift->id }}" class="text-xs font-medium text-slate-600 hover:text-slate-900">Edit</button>
+                                <form method="POST" action="{{ route('setup.shifts.destroy', $shift) }}">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="text-xs font-medium text-rose-600 hover:text-rose-700">Delete</button>
+                                </form>
+                            </div>
+                        </div>
+                        <form x-cloak x-show="editShift === {{ $shift->id }}" method="POST" action="{{ route('setup.shifts.update', $shift) }}" class="mt-2 grid grid-cols-2 sm:grid-cols-3 gap-2 items-center">
+                            @csrf
+                            @method('PUT')
+                            <input name="name" type="text" value="{{ $shift->name }}" required class="col-span-2 sm:col-span-3 rounded-lg border border-slate-300 px-2.5 py-1 text-xs">
+                            <div>
+                                <label class="block text-[10px] font-medium text-slate-500 mb-0.5">Start Time</label>
+                                <input name="start_time" type="time" value="{{ substr($shift->start_time, 0, 5) }}" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1 text-xs">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-medium text-slate-500 mb-0.5">End Time</label>
+                                <input name="end_time" type="time" value="{{ substr($shift->end_time, 0, 5) }}" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1 text-xs">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-medium text-slate-500 mb-0.5">Overtime After (min)</label>
+                                <input name="overtime_after_minutes" type="number" min="0" value="{{ $shift->overtime_after_minutes }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1 text-xs">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-medium text-slate-500 mb-0.5">Late Grace (min)</label>
+                                <input name="grace_in_minutes" type="number" min="0" value="{{ $shift->grace_in_minutes }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1 text-xs">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-medium text-slate-500 mb-0.5">Early-out Grace (min)</label>
+                                <input name="grace_out_minutes" type="number" min="0" value="{{ $shift->grace_out_minutes }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1 text-xs">
+                            </div>
+                            <button type="submit" class="self-end rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white">Save</button>
+                        </form>
+                    </div>
+                @empty
+                    <p class="py-3 text-sm text-slate-500">No shifts yet. Add your first shift above.</p>
+                @endforelse
             </div>
         </div>
     </div>

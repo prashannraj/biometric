@@ -32,10 +32,17 @@
                         </div>
                     </div>
 
-                    <div>
-                        <label for="full_name" class="block text-xs font-medium text-slate-700 mb-1">Full Name *</label>
-                        <input id="full_name" name="full_name" type="text" value="{{ old('full_name') }}" required
-                               class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="Full Name">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label for="full_name_en" class="block text-xs font-medium text-slate-700 mb-1">Full Name (English) *</label>
+                            <input id="full_name_en" name="full_name_en" type="text" value="{{ old('full_name_en') }}" required
+                                   class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="Ram Bahadur Thapa">
+                        </div>
+                        <div>
+                            <label for="full_name_ne" class="block text-xs font-medium text-slate-700 mb-1">Full Name (नेपालीमा)</label>
+                            <input id="full_name_ne" name="full_name_ne" type="text" value="{{ old('full_name_ne') }}"
+                                   class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="राम बहादुर थापा">
+                        </div>
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -128,7 +135,6 @@
                 >
                 <select name="department_id" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm w-full max-w-md">
                     <option value="">All Departments</option>
-                            <option value="">All Departments</option>
                             @foreach ($departments as $department)
                                 <option value="{{ $department->id }}" @selected($selectedDepartmentId === $department->id)>{{ $department->name }}</option>
                             @endforeach
@@ -162,7 +168,8 @@
                                         <div class="text-xs text-slate-400">{{ $employee->sanket_number ?? '—' }}</div>
                                     </td>
                                     <td class="px-4 py-3">
-                                        <div class="font-medium text-slate-900">{{ $employee->full_name }}</div>
+                                        <div class="font-medium text-slate-900">{{ $employee->full_name_en ?? $employee->full_name }}</div>
+                                        <div class="text-xs font-medium text-slate-600">{{ $employee->full_name_ne ?? '—' }}</div>
                                         <div class="text-xs text-slate-400">{{ $employee->email ?? $employee->phone ?? '—' }}</div>
                                     </td>
                                     <td class="px-4 py-3 text-slate-600">
@@ -205,8 +212,12 @@
                                                 <input name="sanket_number" type="text" value="{{ $employee->sanket_number }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white">
                                             </div>
                                             <div>
-                                                <label class="block text-xs font-medium text-slate-600 mb-1">Full Name *</label>
-                                                <input name="full_name" type="text" value="{{ $employee->full_name }}" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white">
+                                                <label class="block text-xs font-medium text-slate-600 mb-1">Full Name (English) *</label>
+                                                <input name="full_name_en" type="text" value="{{ $employee->full_name_en }}" required class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white">
+                                            </div>
+                                            <div>
+                                                <label class="block text-xs font-medium text-slate-600 mb-1">Full Name (नेपालीमा)</label>
+                                                <input name="full_name_ne" type="text" value="{{ $employee->full_name_ne }}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white">
                                             </div>
                                             <div>
                                                 <label class="block text-xs font-medium text-slate-600 mb-1">Department</label>

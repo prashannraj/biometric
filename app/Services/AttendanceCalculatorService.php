@@ -127,6 +127,51 @@ class AttendanceCalculatorService
     }
 
     /**
+     * Calculate worked/late/early/overtime minutes and status from explicit punch times.
+     *
+     * Unlike {@see recalculateForEmployeeAndDate()} this never touches stored records; it is
+     * used to authoritatively derive the daily summary when an admin edits a record by hand.
+     *
+     * @return array{
+     *     worked_minutes: int,
+     *     late_minutes: int,
+     *     early_leave_minutes: int,
+     *     overtime_minutes: int,
+     *     status: AttendanceStatus,
+     * }
+     */
+    public function calculateMetrics(
+        ?Shift $shift,
+        string $dateString,
+        ?CarbonImmutable $firstIn,
+        ?CarbonImmutable $lastOut,
+    ): array {
+        $workedMinutes = $firstIn !== null && $lastOut !== null && $lastOut->greaterThan($firstIn)
+            ? (int) $firstIn->diffInMinutes($lastOut)
+            : 0;
+
+        if ($firstIn === null || $shift === null) {
+            return [
+                'worked_minutes' => $workedMinutes,
+                'late_minutes' => 0,
+                'early_leave_minutes' => 0,
+                'overtime_minutes' => 0,
+                'status' => $firstIn === null ? AttendanceStatus::Absent : AttendanceStatus::Present,
+            ];
+        }
+
+        $metrics = $this->calculateShiftMetrics($shift, $dateString, $firstIn, $lastOut);
+
+        return [
+            'worked_minutes' => $workedMinutes,
+            'late_minutes' => $metrics['late_minutes'],
+            'early_leave_minutes' => $metrics['early_leave_minutes'],
+            'overtime_minutes' => $metrics['overtime_minutes'],
+            'status' => $metrics['status'],
+        ];
+    }
+
+    /**
      * Handle a date with no raw punch logs (preserving Leave/Holiday or marking active employees Absent).
      */
     private function handleEmptyLogsForDate(Employee $employee, string $dateString): ?DailyAttendance

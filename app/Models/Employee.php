@@ -48,27 +48,26 @@ class Employee extends Model
      */
     public function getDisplayNameAttribute(): string
     {
-        if (! blank($this->full_name_ne)) {
-            return $this->full_name_ne;
-        }
-
-        return $this->full_name_en ?? $this->full_name;
+        return (string) ($this->attributes['full_name_ne']
+            ?: $this->attributes['full_name_en']
+            ?: $this->attributes['full_name']
+            ?: '');
     }
 
     /**
-     * Get the full name in English.
+     * Get the full name in English, falling back to the legacy synced full_name.
      */
-    public function getFullNameEnAttribute(): ?string
+    public function getFullNameEnAttribute(?string $value): ?string
     {
-        return $this->full_name_en ?? $this->full_name;
+        return $value ?: ($this->attributes['full_name'] ?? null);
     }
 
     /**
      * Get the full name in Nepali.
      */
-    public function getFullNameNeAttribute(): ?string
+    public function getFullNameNeAttribute(?string $value): ?string
     {
-        return $this->full_name_ne;
+        return $value ?: null;
     }
 
     /**

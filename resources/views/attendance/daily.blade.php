@@ -16,6 +16,48 @@
         </a>
     </div>
 
+    @can('edit_attendance')
+        <div class="mt-4 rounded-lg border border-slate-200 bg-white" x-data="{ open: {{ $errors->has('csv_file') || $errors->has('month') ? 'true' : 'false' }} }">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-6 py-4">
+                <div>
+                    <h2 class="text-sm font-semibold text-slate-900">Monthly Attendance CSV Import</h2>
+                    <p class="text-xs text-slate-500">
+                        Columns: <span class="font-mono">emp_pin</span> (or Sanket No.), <span class="font-mono">date</span> (or day), <span class="font-mono">first_in</span>, <span class="font-mono">last_out</span>, <span class="font-mono">status</span>, and optional minute columns.
+                    </p>
+                </div>
+                <button
+                    type="button"
+                    @click="open = !open"
+                    class="inline-flex items-center justify-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition"
+                    x-text="open ? 'Cancel' : 'Import CSV'"
+                ></button>
+            </div>
+            <form
+                x-cloak
+                x-show="open"
+                method="POST"
+                action="{{ route('attendance.import-csv') }}"
+                enctype="multipart/form-data"
+                class="px-6 pb-5 grid grid-cols-1 sm:grid-cols-3 gap-4"
+            >
+                @csrf
+                <div>
+                    <label for="month" class="block text-xs font-medium text-slate-700 mb-1">Target Month</label>
+                    <input type="month" id="month" name="month" value="{{ old('month', substr($selectedDate, 0, 7)) }}" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                </div>
+                <div>
+                    <label for="csv_file" class="block text-xs font-medium text-slate-700 mb-1">CSV File</label>
+                    <input type="file" id="csv_file" name="csv_file" accept=".csv,text/csv" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                </div>
+                <div class="flex items-end">
+                    <button type="submit" class="w-full sm:w-auto rounded-lg bg-indigo-600 hover:bg-indigo-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition">
+                        Upload &amp; Import
+                    </button>
+                </div>
+            </form>
+        </div>
+    @endcan
+
     <div class="w-full overflow-x-auto rounded-lg border border-slate-200 bg-white mt-4">
         <div class="px-6 py-4 border-b border-slate-200">
             <form method="GET" action="{{ route('attendance.daily') }}" class="flex flex-wrap items-center gap-3">
@@ -60,6 +102,7 @@
                         <th class="px-3 py-2.5 text-xs sm:text-sm whitespace-nowrap">Overtime</th>
                         <th class="px-3 py-2.5 text-xs sm:text-sm whitespace-nowrap">Worked</th>
                         <th class="px-3 py-2.5 text-xs sm:text-sm whitespace-nowrap text-right">Status</th>
+                        <th class="px-3 py-2.5 text-xs sm:text-sm whitespace-nowrap text-right">Actions</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200 bg-white">
@@ -94,10 +137,22 @@
                                     {{ $record->status->value }}
                                 </span>
                             </td>
+                            <td class="px-4 py-3 text-right">
+                                @can('edit_attendance')
+                                    <a
+                                        href="{{ route('attendance.edit', $record) }}"
+                                        class="inline-flex items-center rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100 transition"
+                                    >
+                                        Edit
+                                    </a>
+                                @else
+                                    <span class="text-xs text-slate-400">—</span>
+                                @endcan
+                            </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="10" class="px-6 py-8 text-center text-slate-500">No daily attendance records found for {{ $selectedDate }}.</td>
+                            <td colspan="11" class="px-6 py-8 text-center text-slate-500">No daily attendance records found for {{ $selectedDate }}.</td>
                         </tr>
                     @endforelse
                 </tbody>

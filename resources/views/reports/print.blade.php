@@ -4,13 +4,20 @@
 
 @section('content')
     <style>
+        .printable {
+            font-family: 'Noto Sans Devanagari', 'Nirmala UI', 'Mangal', system-ui, -apple-system, 'Segoe UI', sans-serif;
+        }
+        @page { size: landscape; margin: 10mm; }
         @media print {
+            @page { size: landscape; margin: 10mm; }
             body { background: #fff !important; }
             .no-print, header, footer, aside { display: none !important; }
-            .printable { display: block !important; }
-            .signature-line { border-bottom: 1px solid #000; height: 30px; margin-top: 42px; }
-            table { border-collapse: collapse !important; width: 100% !important; }
-            th, td { border: 1px solid #999 !important; padding: 4px 6px !important; font-size: 11px !important; }
+            .printable { display: block !important; width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; }
+            .printable table { border-collapse: collapse !important; width: 100% !important; }
+            .printable th, .printable td { border: 1px solid #999 !important; padding: 3px 5px !important; font-size: 10px !important; white-space: nowrap; }
+            .printable th { background: #f1f5f9 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            .signature-line { border-bottom: 1px solid #000; height: 30px; margin-top: 42px; break-inside: avoid; }
+            .printable .signatory-block { break-inside: avoid; }
         }
     </style>
 
@@ -46,6 +53,8 @@
                         <th class="px-3 py-2 text-center">Late</th>
                         <th class="px-3 py-2 text-center">Absent</th>
                         <th class="px-3 py-2 text-center">Leave</th>
+                        <th class="px-3 py-2 text-right">Late Mins</th>
+                        <th class="px-3 py-2 text-right">OT Mins</th>
                         <th class="px-3 py-2 text-right">Worked Hours</th>
                     </tr>
                 </thead>
@@ -62,11 +71,13 @@
                             <td class="px-3 py-2 text-center">{{ $row['late_days'] }}</td>
                             <td class="px-3 py-2 text-center">{{ $row['absent_days'] }}</td>
                             <td class="px-3 py-2 text-center">{{ $row['leave_days'] }}</td>
+                            <td class="px-3 py-2 text-right font-mono">{{ $row['total_late_minutes'] }}</td>
+                            <td class="px-3 py-2 text-right font-mono">{{ $row['total_overtime_minutes'] }}</td>
                             <td class="px-3 py-2 text-right font-mono">{{ $row['total_worked_hours'] }}</td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="10" class="px-3 py-4 text-center text-slate-500">No attendance records found.</td>
+                            <td colspan="12" class="px-3 py-4 text-center text-slate-500">No attendance records found.</td>
                         </tr>
                     @endforelse
                 </tbody>

@@ -122,7 +122,8 @@ class DashboardTest extends TestCase
 
         $response = $this->actingAs($admin)->post('/employees', [
             'emp_pin' => '1003',
-            'full_name' => 'Nabin Gurung',
+            'full_name_en' => 'Nabin Gurung',
+            'full_name_ne' => 'नबिन गुरुङ',
             'email' => 'nabin@biotime.local',
             'phone' => '9800001003',
             'department_id' => $department->id,
@@ -138,6 +139,8 @@ class DashboardTest extends TestCase
         $this->assertDatabaseHas('employees', [
             'emp_pin' => '1003',
             'full_name' => 'Nabin Gurung',
+            'full_name_en' => 'Nabin Gurung',
+            'full_name_ne' => 'नबिन गुरुङ',
             'card_number' => '0001003',
             'is_active' => 1,
         ]);
@@ -218,7 +221,7 @@ class DashboardTest extends TestCase
 
         $csv = $response->streamedContent();
         $this->assertStringContainsString('EMP PIN', $csv);
-        $this->assertStringContainsString('2026-12-01,1001,"Aarav Sharma",""', $csv);
+        $this->assertStringContainsString('2026-12-01,,1001,"Aarav Sharma",,,Engineering,"Day Shift",09:32:00,17:35:00,0,0,0,483,Present', $csv);
         $this->assertStringContainsString('Present', $csv);
     }
 }
