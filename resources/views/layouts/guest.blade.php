@@ -10,9 +10,13 @@
 <body class="min-h-screen bg-slate-100 text-slate-900 antialiased flex flex-col justify-center items-center px-4">
     <div class="w-full max-w-md">
         <div class="text-center mb-6">
-            <div class="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-indigo-600 text-white font-bold text-xl shadow-sm mb-3">
-                BT
-            </div>
+            @if ($officeSetting->logoUrl())
+                <img src="{{ $officeSetting->logoUrl() }}" alt="Office Logo" class="w-12 h-12 mx-auto mb-3 rounded-xl object-cover border border-slate-200">
+            @else
+                <div class="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-indigo-600 text-white font-bold text-xl shadow-sm mb-3">
+                    BT
+                </div>
+            @endif
             <h1 class="text-2xl font-bold tracking-tight text-slate-900">{{ $officeSetting->office_name ?? config('app.name', 'BioTime Pro Cloud') }}</h1>
             <p class="text-sm text-slate-500 mt-1">{{ $officeSetting->address ?? 'Biometric Attendance & Device Management' }}</p>
         </div>

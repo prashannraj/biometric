@@ -11,6 +11,7 @@ use App\Models\OfficeSetting;
 use App\Models\Shift;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -40,6 +41,8 @@ class MasterSetupController extends Controller
             'address' => ['required', 'string', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
             'email' => ['nullable', 'email', 'max:255'],
+            'logo' => ['nullable', 'file', 'image', 'mimes:png,jpg,jpeg,webp,svg', 'max:2048'],
+            'thumbnail' => ['nullable', 'file', 'image', 'mimes:png,jpg,jpeg,webp,svg', 'max:1024'],
         ]);
 
         $office = OfficeSetting::query()->first() ?? new OfficeSetting();
@@ -49,11 +52,32 @@ class MasterSetupController extends Controller
             'phone' => isset($validated['phone']) ? trim($validated['phone']) : null,
             'email' => isset($validated['email']) ? trim($validated['email']) : null,
         ]);
+
+        // Handle logo upload: delete old file, store new one
+        if ($request->hasFile('logo')) {
+            $this->deleteOfficeImage($office->logo_path);
+            $office->logo_path = $request->file('logo')->store('office/logos', 'public');
+        }
+
+        // Handle thumbnail upload: delete old file, store new one
+        if ($request->hasFile('thumbnail')) {
+            $this->deleteOfficeImage($office->thumbnail_path);
+            $office->thumbnail_path = $request->file('thumbnail')->store('office/thumbnails', 'public');
+        }
+
         $office->save();
 
         return redirect()
             ->route('setup.index')
             ->with('status', 'Office settings updated successfully.');
+    }
+
+    /** Delete an old office image file from storage if it exists. */
+    private function deleteOfficeImage(?string $path): void
+    {
+        if ($path !== null && $path !== '' && Storage::disk('public')->exists($path)) {
+            Storage::disk('public')->delete($path);
+        }
     }
 
     /**

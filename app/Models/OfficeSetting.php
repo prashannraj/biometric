@@ -16,6 +16,7 @@ use Throwable;
     'phone',
     'email',
     'logo_path',
+    'thumbnail_path',
 ])]
 class OfficeSetting extends Model
 {
@@ -43,5 +44,25 @@ class OfficeSetting extends Model
             'phone' => null,
             'email' => null,
         ]);
+    }
+
+    /** Get the public URL for the office logo (logo_path). */
+    public function logoUrl(): ?string
+    {
+        if ($this->logo_path === null || $this->logo_path === '') {
+            return null;
+        }
+
+        return asset('storage/' . $this->logo_path);
+    }
+
+    /** Get the public URL for the office thumbnail (thumbnail_path). */
+    public function thumbnailUrl(): ?string
+    {
+        if ($this->thumbnail_path === null || $this->thumbnail_path === '') {
+            return null;
+        }
+
+        return asset('storage/' . $this->thumbnail_path);
     }
 }

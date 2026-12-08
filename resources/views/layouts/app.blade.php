@@ -27,11 +27,15 @@
         >
             <div class="h-16 px-5 flex items-center justify-between border-b border-slate-800 shrink-0">
                 <a href="{{ route('dashboard') }}" class="flex items-center gap-3">
-                    <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-indigo-600 text-white font-bold text-sm shadow-sm">
-                        BT
-                    </span>
+                    @if ($officeSetting->thumbnailUrl())
+                        <img src="{{ $officeSetting->thumbnailUrl() }}" alt="Office Logo" class="w-9 h-9 rounded-xl object-cover border border-slate-700">
+                    @else
+                        <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-indigo-600 text-white font-bold text-sm shadow-sm">
+                            BT
+                        </span>
+                    @endif
                     <div class="leading-tight">
-                        <span class="block text-sm font-bold tracking-tight text-white">BioTime Pro Cloud</span>
+                        <span class="block text-sm font-bold tracking-tight text-white">{{ $officeSetting->office_name ?? 'BioTime Pro Cloud' }}</span>
                         <span class="block text-[11px] text-slate-400">Enterprise HRM &amp; ADMS</span>
                     </div>
                 </a>

@@ -20,6 +20,7 @@ return new class extends Migration
             $table->string('phone', 50)->nullable();
             $table->string('email')->nullable();
             $table->string('logo_path')->nullable();
+            $table->string('thumbnail_path')->nullable();
             $table->timestamps();
         });
     }

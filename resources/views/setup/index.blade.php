@@ -14,9 +14,50 @@
             <h2 class="text-base font-semibold text-slate-900 mb-1">Office Settings</h2>
             <p class="text-xs text-slate-500 mb-4">Dynamically shown in the top header across the entire application.</p>
 
-            <form method="POST" action="{{ route('setup.office.update') }}" class="space-y-3.5">
+            <form method="POST" action="{{ route('setup.office.update') }}" class="space-y-3.5" enctype="multipart/form-data">
                 @csrf
                 @method('PUT')
+
+                {{-- Logo & Thumbnail Previews --}}
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3">
+                    <div class="border border-slate-200 rounded-lg p-3 bg-slate-50">
+                        <label class="block text-[10px] uppercase font-semibold text-slate-500 mb-2">Office Logo</label>
+                        @if ($office->logoUrl())
+                            <img src="{{ $office->logoUrl() }}" alt="Office Logo" class="h-16 mx-auto mb-1 rounded border border-slate-200">
+                            <p class="text-[10px] text-slate-500 text-center">Current logo</p>
+                        @else
+                            <div class="h-16 flex items-center justify-center rounded border border-dashed border-slate-300 bg-white">
+                                <span class="text-xs text-slate-400">No logo</span>
+                            </div>
+                            <p class="text-[10px] text-slate-500 text-center">Upload a logo</p>
+                        @endif
+                    </div>
+                    <div class="border border-slate-200 rounded-lg p-3 bg-slate-50">
+                        <label class="block text-[10px] uppercase font-semibold text-slate-500 mb-2">Office Thumbnail</label>
+                        @if ($office->thumbnailUrl())
+                            <img src="{{ $office->thumbnailUrl() }}" alt="Office Thumbnail" class="h-16 mx-auto mb-1 rounded border border-slate-200">
+                            <p class="text-[10px] text-slate-500 text-center">Current thumbnail</p>
+                        @else
+                            <div class="h-16 flex items-center justify-center rounded border border-dashed border-slate-300 bg-white">
+                                <span class="text-xs text-slate-400">No thumbnail</span>
+                            </div>
+                            <p class="text-[10px] text-slate-500 text-center">Upload thumbnail</p>
+                        @endif
+                    </div>
+                </div>
+
+                {{-- Logo Upload --}}
+                <div>
+                    <label for="office_logo" class="block text-xs font-medium text-slate-700 mb-1">Office Logo (PNG/JPG/WebP, max 2MB)</label>
+                    <input id="office_logo" name="logo" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                </div>
+
+                {{-- Thumbnail Upload --}}
+                <div>
+                    <label for="office_thumbnail" class="block text-xs font-medium text-slate-700 mb-1">Office Thumbnail (PNG/JPG/WebP, max 1MB)</label>
+                    <input id="office_thumbnail" name="thumbnail" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                </div>
+
                 <div>
                     <label for="office_name" class="block text-xs font-medium text-slate-700 mb-1">Office Name *</label>
                     <input id="office_name" name="office_name" type="text" value="{{ old('office_name', $office->office_name) }}" required
