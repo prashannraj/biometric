@@ -22,7 +22,7 @@
                 <div>
                     <h2 class="text-sm font-semibold text-slate-900">Monthly Attendance CSV Import</h2>
                     <p class="text-xs text-slate-500">
-                        Columns: <span class="font-mono">emp_pin</span> (or Sanket No.), <span class="font-mono">date</span> (or day), <span class="font-mono">first_in</span>, <span class="font-mono">last_out</span>, <span class="font-mono">status</span>, and optional minute columns.
+                        Columns: <span class="font-mono">emp_pin</span> (or Sanket No.), <span class="font-mono">date</span> (or day), <span class="font-mono">first_in</span>, <span class="font-mono">last_out</span>, <span class="font-mono">status</span>, and optional <span class="font-mono">present_days</span>, <span class="font-mono">late_days</span>, <span class="font-mono">absent_days</span>, <span class="font-mono">leave_days</span>, <span class="font-mono">total_worked_hours</span>, <span class="font-mono">shift_hours_day</span>, and minute columns.
                     </p>
                 </div>
                 <button
@@ -55,6 +55,23 @@
                     </button>
                 </div>
             </form>
+        </div>
+    @endcan
+
+    @can('edit_attendance')
+        <div class="mt-3 mb-4 flex items-center gap-4">
+            <a
+                href="{{ route('attendance.create') }}"
+                class="inline-flex items-center rounded-lg bg-slate-600 hover:bg-slate-700 px-4 py-2 text-sm font-medium text-white shadow-sm transition"
+            >
+                ➕ Add Attendance Record
+            </a>
+            <a
+                href="{{ route('attendance.csv-template') }}"
+                class="inline-flex items-center rounded-lg bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-sm font-medium text-white shadow-sm transition"
+            >
+                📥 Download CSV Template
+            </a>
         </div>
     @endcan
 

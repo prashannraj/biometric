@@ -136,7 +136,14 @@
 
                 <div>
                     <label for="attendance_date" class="block text-xs font-medium text-slate-700 mb-1">Date</label>
-                    @include('partials.bs-date-fields', ['prefix' => 'attendance', 'bsYear' => old('bs_year'), 'bsMonth' => old('bs_month'), 'bsDay' => old('bs_day'), 'withMonth' => false, 'showDay' => true])
+                    @include('partials.bs-date-fields', [
+                        'prefix' => 'attendance',
+                        'bsYear' => old('attendance_year', optional(\App\Support\BikramSambat::fromAd($record->attendance_date))['year'] ?? \App\Support\BikramSambat::today()['year']),
+                        'bsMonth' => old('attendance_month', optional(\App\Support\BikramSambat::fromAd($record->attendance_date))['month'] ?? 1),
+                        'bsDay' => old('attendance_day', optional(\App\Support\BikramSambat::fromAd($record->attendance_date))['day'] ?? 1),
+                        'withMonth' => false,
+                        'showDay' => true,
+                    ])
                 </div>
 
                 <div>

@@ -243,11 +243,42 @@ class AttendanceController extends Controller
             abort(403, 'Unauthorized: Super Admin access required.');
         }
 
-        // Normalize <input type="datetime-local"> values (2026-12-02T09:32) into a parseable format.
+        // Convert BS date parts (attendance_year/attendance_month/attendance_day) to Gregorian Y-m-d
+        if ($request->filled('attendance_year')) {
+            $ad = BikramSambat::fromParts(
+                $request->input('attendance_year'),
+                $request->input('attendance_month', 1),
+                $request->input('attendance_day', 1),
+            );
+            if ($ad !== null) {
+                $request->merge(['attendance_date' => $ad->toDateString()]);
+            }
+        }
+
+        // Normalize time inputs: handle datetime-local (T separator), 12-hour AM/PM, slash-separated dates
         foreach (['first_in', 'last_out'] as $field) {
             $value = $request->input($field);
             if (is_string($value)) {
-                $request->merge([$field => trim(str_replace('T', ' ', $value)) ?: null]);
+                $v = trim($value);
+                // Replace T with space for datetime-local
+                $v = str_replace('T', ' ', $v);
+                // Convert 12-hour AM/PM to 24-hour: e.g., "09:05 AM" -> "09:05", "12:30 PM" -> "12:30", "12:30 AM" -> "00:30"
+                if (preg_match('/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i', $v, $m)) {
+                    $hour = (int) $m[1];
+                    $minute = $m[2];
+                    $ampm = strtoupper($m[3]);
+                    if ($ampm === 'AM' && $hour === 12) {
+                        $hour = 0;
+                    } elseif ($ampm === 'PM' && $hour !== 12) {
+                        $hour += 12;
+                    }
+                    $v = sprintf('%02d:%02d', $hour, $minute);
+                }
+                // Replace slash-separated dates (e.g., 12/07/2026) with dashes
+                $v = str_replace('/', '-', $v);
+                // Collapse multiple spaces
+                $v = preg_replace('/\s+/', ' ', $v);
+                $request->merge([$field => ($v !== '') ? $v : null]);
             }
         }
 
@@ -329,6 +360,137 @@ class AttendanceController extends Controller
         return redirect()
             ->route('attendance.daily', ['date' => $dailyAttendance->attendance_date?->toDateString() ?? $dateString])
             ->with('status', "Attendance updated for {$dailyAttendance->employee->full_name} on {$dateString}.");
+    }
+
+    /** Show the form for creating a new daily attendance record (Super Admin only). */
+    public function create(): View
+    {
+        if (! auth()->user()?->can('edit_attendance')) {
+            abort(403, 'Unauthorized: Super Admin access required.');
+        }
+
+        $employees = Employee::query()->orderBy('full_name')->get();
+        $shifts = Shift::query()->orderBy('name')->get();
+
+        return view('attendance.create', [
+            'employees' => $employees,
+            'shifts' => $shifts,
+            'statuses' => AttendanceStatus::cases(),
+        ]);
+    }
+
+    /** Store a new daily attendance record (Super Admin only). */
+    public function store(Request $request): RedirectResponse
+    {
+        if (! auth()->user()?->can('edit_attendance')) {
+            abort(403, 'Unauthorized: Super Admin access required.');
+        }
+
+        // Convert BS date parts (attendance_year/attendance_month/attendance_day) to Gregorian Y-m-d
+        if ($request->filled('attendance_year')) {
+            $ad = BikramSambat::fromParts(
+                $request->input('attendance_year'),
+                $request->input('attendance_month', 1),
+                $request->input('attendance_day', 1),
+            );
+            if ($ad !== null) {
+                $request->merge(['attendance_date' => $ad->toDateString()]);
+            }
+        }
+
+        // Normalize time inputs: handle datetime-local (T separator), 12-hour AM/PM, slash-separated dates
+        foreach (['first_in', 'last_out'] as $field) {
+            $value = $request->input($field);
+            if (is_string($value)) {
+                $v = trim($value);
+                $v = str_replace('T', ' ', $v);
+                if (preg_match('/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i', $v, $m)) {
+                    $hour = (int) $m[1];
+                    $minute = $m[2];
+                    $ampm = strtoupper($m[3]);
+                    if ($ampm === 'AM' && $hour === 12) {
+                        $hour = 0;
+                    } elseif ($ampm === 'PM' && $hour !== 12) {
+                        $hour += 12;
+                    }
+                    $v = sprintf('%02d:%02d', $hour, $minute);
+                }
+                $v = str_replace('/', '-', $v);
+                $v = preg_replace('/\s+/', ' ', $v);
+                $request->merge([$field => ($v !== '') ? $v : null]);
+            }
+        }
+
+        $validated = $request->validate([
+            'employee_id' => ['required', 'integer', 'exists:employees,id'],
+            'attendance_date' => ['required', 'date_format:Y-m-d'],
+            'shift_id' => ['nullable', 'integer', 'exists:shifts,id'],
+            'first_in' => ['nullable', 'date_format:Y-m-d H:i'],
+            'last_out' => ['nullable', 'date_format:Y-m-d H:i'],
+            'status' => ['required', 'string', 'in:Present,Late,Absent,Leave,Holiday'],
+            'remarks' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        // Prevent duplicate attendance on the same date for the same employee
+        $conflict = DailyAttendance::query()
+            ->where('employee_id', $validated['employee_id'])
+            ->whereDate('attendance_date', $validated['attendance_date'])
+            ->exists();
+
+        if ($conflict) {
+            return back()
+                ->withErrors(['attendance_date' => 'Another attendance record already exists for this employee on the selected date.'])
+                ->withInput();
+        }
+
+        $dailyAttendance = DailyAttendance::create([
+            'employee_id' => $validated['employee_id'],
+            'attendance_date' => $validated['attendance_date'],
+            'shift_id' => $validated['shift_id'],
+            'first_in' => $validated['first_in'] ? CarbonImmutable::parse($validated['first_in']) : null,
+            'last_out' => $validated['last_out'] ? CarbonImmutable::parse($validated['last_out']) : null,
+            'status' => $validated['status'],
+            'remarks' => $validated['remarks'] ?? null,
+        ]);
+
+        // Authoritatively derive worked/late/early/overtime minutes & status
+        $dailyAttendance->loadMissing('employee.shift');
+
+        $shift = array_key_exists('shift_id', $validated) && $validated['shift_id'] !== null
+            ? Shift::query()->find($validated['shift_id'])
+            : ($dailyAttendance->employee?->shift);
+
+        $firstIn = $dailyAttendance->first_in ? CarbonImmutable::instance($dailyAttendance->first_in) : null;
+        $lastOut = $dailyAttendance->last_out ? CarbonImmutable::instance($dailyAttendance->last_out) : null;
+
+        $metrics = $this->attendanceCalculator->calculateMetrics(
+            $shift,
+            $validated['attendance_date'],
+            $firstIn,
+            $lastOut,
+        );
+
+        $resolveMinutes = static fn (int|string|null $submitted, int $computed): int => ($submitted === null || $submitted === '')
+            ? $computed
+            : (int) $submitted;
+
+        $status = $validated['status'];
+        if (! in_array($status, ['Absent', 'Leave', 'Holiday'], true)) {
+            $status = $firstIn === null ? 'Absent' : $metrics['status']->value;
+        }
+
+        $dailyAttendance->update([
+            'late_minutes' => $resolveMinutes($validated['late_minutes'] ?? null, $metrics['late_minutes']),
+            'early_leave_minutes' => $resolveMinutes($validated['early_leave_minutes'] ?? null, $metrics['early_leave_minutes']),
+            'overtime_minutes' => $resolveMinutes($validated['overtime_minutes'] ?? null, $metrics['overtime_minutes']),
+            'worked_minutes' => $resolveMinutes($validated['worked_minutes'] ?? null, $metrics['worked_minutes']),
+            'status' => $status,
+            'remarks' => $validated['remarks'] ?? null,
+        ]);
+
+        return redirect()
+            ->route('attendance.daily', ['date' => $dailyAttendance->attendance_date?->toDateString()])
+            ->with('status', "Attendance created for {$dailyAttendance->employee->full_name} on {$dailyAttendance->attendance_date->toDateString()}.");
     }
 
     /**
@@ -422,6 +584,21 @@ class AttendanceController extends Controller
                 $workedMinutes = (int) $firstIn->diffInMinutes($lastOut);
             }
 
+            // Authoritative server-side calc: derive worked minutes from day counts + shift hours
+            // when no explicit worked_minutes or punch times are provided.
+            if (($workedMinutes === null || $workedMinutes === '') && ($employee->shift !== null)) {
+                $presentDays = (int) ($data['present_days'] ?? 0);
+                $lateDays = (int) ($data['late_days'] ?? 0);
+                if ($presentDays > 0 || $lateDays > 0) {
+                    $shiftHours = $this->calculateShiftHoursPerDay($employee->shift);
+                    $workedMinutes = (int) (($presentDays + $lateDays) * $shiftHours * 60);
+                }
+            }
+
+            if ($workedMinutes === null || $workedMinutes === '') {
+                $workedMinutes = 0;
+            }
+
             $status = trim((string) ($data['status'] ?? ''));
             if (! in_array($status, ['Present', 'Late', 'Absent', 'Leave', 'Holiday'], true)) {
                 $status = $firstIn !== null ? 'Present' : 'Absent';
@@ -464,6 +641,105 @@ class AttendanceController extends Controller
         return redirect()
             ->route('attendance.daily', ['date' => $startDate->toDateString()])
             ->with('status', "Monthly CSV import for {$month}: {$imported} row(s) processed ({$created} created, {$updated} updated, {$skipped} skipped).");
+    }
+
+    /** Download a monthly attendance CSV template (Super Admin only). */
+    public function csvTemplate(): StreamedResponse
+    {
+        if (! auth()->user()?->can('edit_attendance')) {
+            abort(403, 'Unauthorized: Super Admin access required.');
+        }
+
+        $now = CarbonImmutable::now();
+        $month = $now->format('m');    // Numeric month (01-12), matches app's Y-m month param
+        $year = $now->format('Y');     // 4-digit Gregorian year
+
+        $employees = Employee::query()->active()->orderBy('emp_pin')->get();
+
+        $headers = [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="monthly-attendance-template.csv"',
+        ];
+
+        $callback = function () use ($month, $year, $employees): string {
+            $handle = fopen('php://output', 'w');
+            fwrite($handle, "\xEF\xBB\xBF"); // UTF-8 BOM for Excel/LibreOffice
+
+            // Header row
+            fputcsv($handle, [
+                'Employee PIN',
+                'Employee Name (EN)',
+                'Employee Name (Ne)',
+                'Month',
+                'Year',
+                'Present Days',
+                'Late Days',
+                'Absent Days',
+                'Leave Days',
+                'Shift Hours/Day',
+                'Total Worked Hours',
+                'Remarks',
+            ]);
+
+            $row = 2; // First data row is row 2 (row 1 = header)
+            foreach ($employees as $employee) {
+                $shift = $employee->shift;
+                $shiftHours = $shift !== null
+                    ? $this->calculateShiftHoursPerDay($shift)
+                    : 8.0;
+
+                $fullNameEn = (string) ($employee->full_name_en ?? $employee->full_name ?? '');
+                $fullNameNe = (string) ($employee->full_name_ne ?? '');
+
+                // Excel formula: =(Present Days + Late Days) * Shift Hours/Day
+                // Columns: A=PIN, B=Name EN, C=Name Ne, D=Month, E=Year, F=Present, G=Late, H=Absent, I=Leave, J=Shift Hrs, K=Total Worked Hrs, L=Remarks
+                $formula = sprintf('=(F%d+G%d)*J%d', $row, $row, $row);
+
+                fputcsv($handle, [
+                    $employee->emp_pin,
+                    $fullNameEn,
+                    $fullNameNe,
+                    $month,
+                    $year,
+                    '', // Present Days - blank for user to fill
+                    '', // Late Days
+                    '', // Absent Days
+                    '', // Leave Days
+                    $shiftHours,
+                    $formula,
+                    '', // Remarks
+                ]);
+
+                $row++;
+            }
+
+            fclose($handle);
+
+            return '';
+        };
+
+        return response()->stream($callback, 200, $headers);
+    }
+
+    /**
+     * Calculate working hours per day from a shift's start/end times.
+     *
+     * @return float Hours per day (e.g., 8.0 for a 09:00-17:00 shift)
+     */
+    private function calculateShiftHoursPerDay(?Shift $shift): float
+    {
+        if ($shift === null) {
+            return 8.0;
+        }
+
+        $start = CarbonImmutable::parse('2000-01-01 ' . $shift->start_time);
+        $end = CarbonImmutable::parse('2000-01-01 ' . $shift->end_time);
+
+        if ($end->lessThanOrEqualTo($start)) {
+            $end = $end->addDay();
+        }
+
+        return (float) $start->diffInMinutes($end) / 60.0;
     }
 
     /**

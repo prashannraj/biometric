@@ -41,6 +41,9 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/attendance/export', [AttendanceController::class, 'exportCsv'])->name('attendance.export');
     Route::get('/attendance/edit/{dailyAttendance}', [AttendanceController::class, 'edit'])->name('attendance.edit');
     Route::put('/attendance/{dailyAttendance}', [AttendanceController::class, 'update'])->name('attendance.update');
+    Route::get('/attendance/create', [AttendanceController::class, 'create'])->name('attendance.create');
+    Route::post('/attendance', [AttendanceController::class, 'store'])->name('attendance.store');
+    Route::get('/attendance/csv-template', [AttendanceController::class, 'csvTemplate'])->name('attendance.csv-template');
     Route::post('/attendance/import-csv', [AttendanceController::class, 'importCsv'])->name('attendance.import-csv');
 
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
