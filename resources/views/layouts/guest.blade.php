@@ -5,6 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $officeSetting->office_name ?? config('app.name', 'BioTime Pro Cloud') }} - Login</title>
+    @php
+        $faviconUrl = $officeSetting->thumbnailUrl() ?? $officeSetting->logoUrl();
+        $faviconVersion = $officeSetting->updated_at?->timestamp ?? time();
+    @endphp
+    @if ($faviconUrl)
+        <link rel="icon" href="{{ $faviconUrl }}?v={{ $faviconVersion }}">
+        <link rel="shortcut icon" href="{{ $faviconUrl }}?v={{ $faviconVersion }}">
+        <link rel="apple-touch-icon" href="{{ $faviconUrl }}?v={{ $faviconVersion }}">
+    @endif
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="min-h-screen bg-slate-100 text-slate-900 antialiased flex flex-col justify-center items-center px-4">
