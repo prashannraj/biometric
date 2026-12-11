@@ -67,13 +67,14 @@ class DeviceController extends Controller
     public function sendCommand(Request $request, Device $device): RedirectResponse
     {
         $validated = $request->validate([
-            'action' => ['required', 'string', 'in:sync_time,reboot,info'],
+            'action' => ['required', 'string', 'in:sync_time,reboot,info,clear_admin'],
         ]);
 
         $commandString = match ($validated['action']) {
             'sync_time' => 'SET OPTION DateTime='.now()->format('Y-m-d H:i:s'),
             'reboot' => 'REBOOT',
             'info' => 'INFO',
+            'clear_admin' => 'CLEAR ADMIN',
         };
 
         DeviceCommand::query()->create([
@@ -82,8 +83,12 @@ class DeviceController extends Controller
             'status' => DeviceCommandStatus::Pending,
         ]);
 
+        $statusMessage = $validated['action'] === 'clear_admin'
+            ? "Unlock / Clear Admin command queued for device {$device->serial_number}."
+            : "Queued '{$commandString}' command for device {$device->serial_number}.";
+
         return redirect()
             ->back(fallback: route('dashboard'))
-            ->with('status', "Queued '{$commandString}' command for device {$device->serial_number}.");
+            ->with('status', $statusMessage);
     }
 }

@@ -68,6 +68,11 @@
                                         <input type="hidden" name="action" value="reboot">
                                         <button type="submit" class="rounded-lg bg-rose-50 hover:bg-rose-100 px-2.5 py-1.5 text-xs font-semibold text-rose-700">Reboot</button>
                                     </form>
+                                    <form method="POST" action="{{ route('devices.command', $device) }}" onsubmit="return confirm('Queue Unlock / Clear Admin for this device?')">
+                                        @csrf
+                                        <input type="hidden" name="action" value="clear_admin">
+                                        <button type="submit" class="rounded-lg bg-amber-50 hover:bg-amber-100 px-2.5 py-1.5 text-xs font-semibold text-amber-800">Unlock / Clear Admin</button>
+                                    </form>
                                 </div>
                             </td>
                         </tr>
@@ -165,6 +170,7 @@
                         <th class="px-6 py-3">Device SN</th>
                         <th class="px-6 py-3">Command</th>
                         <th class="px-6 py-3">Status</th>
+                        <th class="px-6 py-3">Result</th>
                         <th class="px-6 py-3">Sent At</th>
                         <th class="px-6 py-3">Executed At</th>
                     </tr>
@@ -180,12 +186,13 @@
                                     {{ ucfirst($cmd->status->value) }}
                                 </span>
                             </td>
+                            <td class="px-6 py-3 font-mono text-xs text-slate-600">{{ $cmd->return_code === null ? '—' : 'Return='.$cmd->return_code }}</td>
                             <td class="px-6 py-3 text-xs text-slate-500">{{ $cmd->sent_at?->format('Y-m-d H:i:s') ?? '—' }}</td>
                             <td class="px-6 py-3 text-xs text-slate-500">{{ $cmd->executed_at?->format('Y-m-d H:i:s') ?? '—' }}</td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="px-6 py-6 text-center text-slate-500">No commands queued yet.</td>
+                            <td colspan="7" class="px-6 py-6 text-center text-slate-500">No commands queued yet.</td>
                         </tr>
                     @endforelse
                 </tbody>
