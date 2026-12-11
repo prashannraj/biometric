@@ -55,25 +55,25 @@
             <form method="GET" action="{{ route('reports.index') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
                 <div class="flex flex-col sm:flex-row sm:items-center gap-2">
                     <label for="mode" class="text-xs font-medium text-slate-700 sm:mr-2">Mode</label>
-                    <select id="mode" name="mode" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm">
+                    <select id="mode" name="mode" onchange="this.form.requestSubmit()" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm">
                         <option value="daily" {{ $mode === 'daily' ? 'selected' : '' }}>Daily</option>
                         <option value="monthly" {{ $mode === 'monthly' ? 'selected' : '' }}>Monthly</option>
                         <option value="yearly" {{ $mode === 'yearly' ? 'selected' : '' }}>Yearly</option>
                         <option value="custom" {{ $mode === 'custom' ? 'selected' : '' }}>Custom Range</option>
                     </select>
                 </div>
-                    <div>
-                    <label class="text-xs font-medium text-slate-700">{{ $mode === 'daily' ? 'Date (BS)' : ($mode === 'monthly' ? 'Month (BS)' : ($mode === 'yearly' ? 'Year (BS)' : 'Start Date (BS)')) }}</label>
+                    <div class="min-w-0">
+                    <label for="{{ $mode === 'custom' ? 'bs_start' : 'bs' }}" class="mb-1 block text-xs font-medium text-slate-700">{{ $mode === 'daily' ? 'Date (BS)' : ($mode === 'monthly' ? 'Month (BS)' : ($mode === 'yearly' ? 'Year (BS)' : 'Start Date (BS)')) }}</label>
                     @if ($mode === 'daily')
-                        @include('partials.bs-date-fields', ['prefix' => 'bs', 'bsYear' => $bsYear, 'bsMonth' => $bsMonth, 'bsDay' => $bsDay, 'withMonth' => true, 'showDay' => true])
+                        @include('partials.bs-date-fields', ['prefix' => 'bs', 'bsYear' => $bsYear, 'bsMonth' => $bsMonth, 'bsDay' => $bsDay, 'withMonth' => true, 'showDay' => true, 'useDatePicker' => true])
                     @elseif ($mode === 'monthly')
-                        @include('partials.bs-date-fields', ['prefix' => 'bs', 'bsYear' => $bsYear, 'bsMonth' => $bsMonth, 'withMonth' => true, 'showDay' => false])
+                        @include('partials.bs-date-fields', ['prefix' => 'bs', 'bsYear' => $bsYear, 'bsMonth' => $bsMonth, 'withMonth' => true, 'showDay' => false, 'useDatePicker' => true])
                     @elseif ($mode === 'yearly')
-                        @include('partials.bs-date-fields', ['prefix' => 'bs', 'bsYear' => $bsYear, 'withMonth' => false, 'showDay' => false])
+                        @include('partials.bs-date-fields', ['prefix' => 'bs', 'bsYear' => $bsYear, 'withMonth' => false, 'showDay' => false, 'useDatePicker' => true])
                     @else
-                        @include('partials.bs-date-fields', ['prefix' => 'bs_start', 'bsYear' => $bsStart['year'] ?? null, 'bsMonth' => $bsStart['month'] ?? null, 'bsDay' => $bsStart['day'] ?? null, 'withMonth' => true, 'showDay' => true])
+                        @include('partials.bs-date-fields', ['prefix' => 'bs_start', 'bsYear' => $bsStart['year'] ?? null, 'bsMonth' => $bsStart['month'] ?? null, 'bsDay' => $bsStart['day'] ?? null, 'withMonth' => true, 'showDay' => true, 'useDatePicker' => true])
                         <span class="text-xs text-slate-400">to</span>
-                        @include('partials.bs-date-fields', ['prefix' => 'bs_end', 'bsYear' => $bsEnd['year'] ?? null, 'bsMonth' => $bsEnd['month'] ?? null, 'bsDay' => $bsEnd['day'] ?? null, 'withMonth' => true, 'showDay' => true])
+                        @include('partials.bs-date-fields', ['prefix' => 'bs_end', 'bsYear' => $bsEnd['year'] ?? null, 'bsMonth' => $bsEnd['month'] ?? null, 'bsDay' => $bsEnd['day'] ?? null, 'withMonth' => true, 'showDay' => true, 'useDatePicker' => true])
                     @endif
                 </div>
 

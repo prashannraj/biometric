@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "83336c34d6f1d7a688b42d7f1ec9cfca",
+    "content-hash": "02e62f188a8562a394a371de33688505",
     "packages": [
         {
             "name": "barryvdh/laravel-dompdf",
@@ -2801,6 +2801,84 @@
             },
             "time": "2026-11-28T17:47:43+00:00",
             "published-time": "2026-11-28T17:48:41+00:00"
+        },
+        {
+            "name": "nrngajurel/nepali-calendar",
+            "version": "v1.0.3",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/Nrngajurel/nepali-calendar.git",
+                "reference": "208b6aced8c0cbdc79dbab1897556612e57cd6bb"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/Nrngajurel/nepali-calendar/zipball/208b6aced8c0cbdc79dbab1897556612e57cd6bb",
+                "reference": "208b6aced8c0cbdc79dbab1897556612e57cd6bb",
+                "shasum": ""
+            },
+            "require": {
+                "illuminate/contracts": "^9.0||^10.0||^11.0||^12.0||^13.0",
+                "illuminate/support": "^9.0||^10.0||^11.0||^12.0||^13.0",
+                "nesbot/carbon": "^2.63||^3.0",
+                "php": "^8.1"
+            },
+            "require-dev": {
+                "larastan/larastan": "^2.9||^3.0",
+                "laravel/pint": "^1.13",
+                "orchestra/testbench": "^7.0||^8.0||^10.0||^11.0",
+                "pestphp/pest": "^2.0||^3.0||^4.0",
+                "pestphp/pest-plugin-laravel": "^2.0||^3.0||^4.0",
+                "phpstan/extension-installer": "^1.4"
+            },
+            "suggest": {
+                "nrngajurel/nepali-datepicker-pro": "A ready-made BS/AD datepicker UI (JS + Blade component) that pairs with this package's parseDisplay() macro. https://github.com/nrngajurel/nepali-datepicker-pro"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "aliases": {
+                        "NepaliDate": "Nrngajurel\\NepaliCalendar\\Facades\\NepaliDate"
+                    },
+                    "providers": [
+                        "Nrngajurel\\NepaliCalendar\\NepaliCalendarServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Nrngajurel\\NepaliCalendar\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Narayan Gajurel",
+                    "email": "nrngajurel@gmail.com",
+                    "role": "Developer"
+                }
+            ],
+            "description": "Bikram Sambat (Nepali) calendar conversion with configurable, tenant-friendly Carbon macros for Laravel.",
+            "homepage": "https://github.com/nrngajurel/nepali-calendar",
+            "keywords": [
+                "BS",
+                "bikram sambat",
+                "calendar",
+                "carbon",
+                "date",
+                "laravel",
+                "nepal",
+                "nepali",
+                "nrngajurel"
+            ],
+            "support": {
+                "issues": "https://github.com/Nrngajurel/nepali-calendar/issues",
+                "source": "https://github.com/Nrngajurel/nepali-calendar/tree/v1.0.3"
+            },
+            "time": "2026-07-23T19:48:59+00:00",
+            "published-time": "2026-07-23T19:52:50+00:00"
         },
         {
             "name": "nunomaduro/termwind",

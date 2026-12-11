@@ -31,9 +31,15 @@ final class BikramSambat
 
     /** Month names in Devanagari script indexed 0-11. */
     public const MONTHS_NE = [
-        'बैशाख', 'जेठ', 'असार', 'श्रावण', 'भाद्र', 'आश्विन',
+        'वैशाख', 'जेठ', 'असार', 'श्रावण', 'भाद्र', 'आश्विन',
         'कार्तिक', 'मंसिर', 'पुष', 'माघ', 'फाल्गुन', 'चैत',
     ];
+
+    /** Alias for callers that prefer descriptive Nepali month-name constants. */
+    public const MONTH_NAMES_NE = self::MONTHS_NE;
+
+    /** Alias for callers using Devanagari terminology. */
+    public const MONTH_NAMES_NEPALI = self::MONTHS_NE;
 
     /** ASCII digit => Devanagari (Nepali) digit map. */
     private const NEPALI_DIGITS = [
@@ -257,6 +263,34 @@ final class BikramSambat
     }
 
     /**
+     * Today's BS date tuple, generated dynamically for the Asia/Kathmandu timezone.
+     *
+     * @return array{year: int, month: int, day: int}
+     */
+    public static function todayBs(): array
+    {
+        return self::today();
+    }
+
+    /**
+     * Today's BS date in Y-m-d form.
+     */
+    public static function todayBsString(): string
+    {
+        $today = self::today();
+
+        return sprintf('%04d-%02d-%02d', $today['year'], $today['month'], $today['day']);
+    }
+
+    /**
+     * Today's BS date tuple.
+     */
+    public static function todayBsDate(): array
+    {
+        return self::today();
+    }
+
+    /**
      * Format a BS date, e.g. "Mangsir 18, 2083".
      */
     public static function formatDate(int $year, int $month, int $day, bool $nepali = false): string
@@ -362,6 +396,46 @@ final class BikramSambat
         }
 
         return self::formatDate($bs['year'], $bs['month'], $bs['day'], $nepali);
+    }
+
+    /**
+     * Format an AD date/datetime as a BS date label.
+     */
+    public static function formatBsDate(mixed $ad, bool $nepali = false): ?string
+    {
+        return self::formatAdToBs($ad, $nepali);
+    }
+
+    /**
+     * Format an AD datetime as a BS date and time label.
+     */
+    public static function formatBsDateTime(mixed $ad, bool $nepali = false, string $timeFormat = 'H:i'): ?string
+    {
+        $date = self::formatAdToBs($ad, $nepali);
+
+        if ($date === null) {
+            return null;
+        }
+
+        try {
+            $carbon = $ad instanceof DateTimeInterface
+                ? CarbonImmutable::instance($ad)
+                : CarbonImmutable::parse((string) $ad);
+
+            $time = $carbon->format($timeFormat);
+        } catch (Throwable) {
+            return $date;
+        }
+
+        return $time === '' ? $date : $date.' '.$time;
+    }
+
+    /**
+     * Alias for formatting an AD datetime as a BS datetime.
+     */
+    public static function formatAdToBsDateTime(mixed $ad, bool $nepali = false, string $timeFormat = 'H:i'): ?string
+    {
+        return self::formatBsDateTime($ad, $nepali, $timeFormat);
     }
 
     /**

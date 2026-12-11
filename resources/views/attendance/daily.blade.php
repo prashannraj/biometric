@@ -6,7 +6,7 @@
     <div class="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
             <h1 class="text-2xl font-bold text-slate-900">Daily Attendance Report</h1>
-            <p class="text-sm text-slate-500">Attendance summary calculated for {{ $selectedDateLabel }} (BS).</p>
+            <p class="text-sm text-slate-500">Attendance summary calculated for {{ \App\Support\BikramSambat::toNepaliDigits($selectedDateLabel) }} (BS).</p>
         </div>
         <a
             href="{{ route('attendance.export', array_filter(['bs_date' => $bsDate])) }}"
@@ -17,12 +17,12 @@
     </div>
 
     @can('edit_attendance')
-        <div class="mt-4 rounded-lg border border-slate-200 bg-white" x-data="{ open: {{ $errors->has('csv_file') || $errors->has('month') ? 'true' : 'false' }} }">
+        <div class="mt-4 rounded-lg border border-slate-200 bg-white" x-data="{ open: {{ $errors->has('csv_file') || $errors->has('bs_year') || $errors->has('bs_month') ? 'true' : 'false' }} }">
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-6 py-4">
                 <div>
                     <h2 class="text-sm font-semibold text-slate-900">Monthly Attendance CSV Import</h2>
                     <p class="text-xs text-slate-500">
-                        Columns: <span class="font-mono">emp_pin</span> (or Sanket No.), <span class="font-mono">date</span> (or day), <span class="font-mono">first_in</span>, <span class="font-mono">last_out</span>, <span class="font-mono">status</span>, and optional <span class="font-mono">present_days</span>, <span class="font-mono">late_days</span>, <span class="font-mono">absent_days</span>, <span class="font-mono">leave_days</span>, <span class="font-mono">total_worked_hours</span>, <span class="font-mono">shift_hours_day</span>, and minute columns.
+                        Each row represents one attendance date; fill in its BS day before importing. Columns include <span class="font-mono">Employee PIN</span>, <span class="font-mono">Day (BS)</span>, <span class="font-mono">Month (BS)</span>, <span class="font-mono">Year (BS)</span>, <span class="font-mono">First In</span>, <span class="font-mono">Last Out</span>, <span class="font-mono">Status</span>, and optional monthly day counts and minute columns.
                     </p>
                 </div>
                 <button
@@ -42,8 +42,19 @@
             >
                 @csrf
                 <div>
-                    <label for="month" class="block text-xs font-medium text-slate-700 mb-1">Target Month</label>
-                    <input type="month" id="month" name="month" value="{{ old('month', substr($selectedDate, 0, 7)) }}" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                    <label for="bs_year" class="block text-xs font-medium text-slate-700 mb-1">Target Month (BS)</label>
+                    <div class="grid grid-cols-2 gap-2">
+                        <select id="bs_year" name="bs_year" required onchange="document.getElementById('csv-template-bs-year').value = this.value" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                            @for ($year = \App\Support\BikramSambat::MAX_YEAR; $year >= \App\Support\BikramSambat::MIN_YEAR; $year--)
+                                <option value="{{ $year }}" @selected((int) old('bs_year', $bsYear) === $year)>{{ \App\Support\BikramSambat::toNepaliDigits((string) $year) }}</option>
+                            @endfor
+                        </select>
+                        <select id="bs_month" name="bs_month" aria-label="Target BS month" required onchange="document.getElementById('csv-template-bs-month').value = this.value" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                            @foreach (\App\Support\BikramSambat::MONTHS_NE as $index => $monthName)
+                                <option value="{{ $index + 1 }}" @selected((int) old('bs_month', $bsMonth) === $index + 1)>{{ $monthName }}</option>
+                            @endforeach
+                        </select>
+                    </div>
                 </div>
                 <div>
                     <label for="csv_file" class="block text-xs font-medium text-slate-700 mb-1">CSV File</label>
@@ -66,19 +77,24 @@
             >
                 ➕ Add Attendance Record
             </a>
-            <a
-                href="{{ route('attendance.csv-template') }}"
-                class="inline-flex items-center rounded-lg bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-sm font-medium text-white shadow-sm transition"
+            <form
+                method="GET"
+                action="{{ route('attendance.csv-template') }}"
+                onsubmit="document.getElementById('csv-template-bs-year').value = document.getElementById('bs_year').value; document.getElementById('csv-template-bs-month').value = document.getElementById('bs_month').value"
             >
-                📥 Download CSV Template
-            </a>
+                <input id="csv-template-bs-year" type="hidden" name="bs_year" value="{{ old('bs_year', $bsYear) }}">
+                <input id="csv-template-bs-month" type="hidden" name="bs_month" value="{{ old('bs_month', $bsMonth) }}">
+                <button type="submit" class="inline-flex items-center rounded-lg bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-sm font-medium text-white shadow-sm transition">
+                    📥 Download CSV Template
+                </button>
+            </form>
         </div>
     @endcan
 
     <div class="w-full overflow-x-auto rounded-lg border border-slate-200 bg-white mt-4">
         <div class="px-6 py-4 border-b border-slate-200">
             <form method="GET" action="{{ route('attendance.daily') }}" class="flex flex-wrap items-center gap-3">
-                @include('partials.bs-date-fields', ['prefix' => 'bs', 'bsYear' => $bsYear, 'bsMonth' => $bsMonth, 'bsDay' => $bsDay, 'withMonth' => true, 'showDay' => true])
+                @include('partials.bs-date-fields', ['prefix' => 'bs', 'bsDate' => $bsDate, 'withMonth' => true, 'showDay' => true])
                 <select name="department_id" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm w-full max-w-md">
                     <option value="">All Departments</option>
                     @foreach ($departments as $department)
@@ -143,8 +159,8 @@
                                 <div>{{ $record->employee?->department?->name ?? '—' }}</div>
                                 <div class="text-xs text-slate-400">{{ $record->employee?->designation?->title ?? '—' }}</div>
                             </td>
-                            <td class="px-4 py-3 font-mono text-slate-700">{{ $record->first_in?->format('H:i:s') ?? '—' }}</td>
-                            <td class="px-4 py-3 font-mono text-slate-700">{{ $record->last_out?->format('H:i:s') ?? '—' }}</td>
+                            <td class="px-4 py-3 font-mono text-slate-700">{{ $record->first_in ? \App\Support\BikramSambat::toNepaliDigits(\App\Support\BikramSambat::formatBsDateTime($record->first_in, true, 'H:i') ?? '') : '—' }}</td>
+                            <td class="px-4 py-3 font-mono text-slate-700">{{ $record->last_out ? \App\Support\BikramSambat::toNepaliDigits(\App\Support\BikramSambat::formatBsDateTime($record->last_out, true, 'H:i') ?? '') : '—' }}</td>
                             <td class="px-4 py-3 text-slate-600">{{ $record->late_minutes }}m</td>
                             <td class="px-4 py-3 text-slate-600">{{ $record->early_leave_minutes }}m</td>
                             <td class="px-4 py-3 text-slate-600">{{ $record->overtime_minutes }}m</td>
@@ -169,7 +185,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="11" class="px-6 py-8 text-center text-slate-500">No daily attendance records found for {{ $selectedDateLabel }}.</td>
+                            <td colspan="11" class="px-6 py-8 text-center text-slate-500">No daily attendance records found for {{ \App\Support\BikramSambat::toNepaliDigits($selectedDateLabel) }}.</td>
                         </tr>
                     @endforelse
                 </tbody>

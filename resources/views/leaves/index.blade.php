@@ -42,11 +42,31 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label for="start_date" class="block text-xs font-medium text-slate-700 mb-1">Start Date *</label>
-                        @include('partials.bs-date-fields', ['prefix' => 'bs_start', 'bsYear' => old('bs_start_year'), 'bsMonth' => old('bs_start_month'), 'bsDay' => old('bs_start_day'), 'withMonth' => true, 'showDay' => true])
+                        @include('partials.bs-date-fields', [
+                            'prefix' => 'start_date',
+                            'id' => 'start_date',
+                            'bsDate' => old('start_date') ?? old('bs_start'),
+                            'bsYear' => old('bs_start_year'),
+                            'bsMonth' => old('bs_start_month'),
+                            'bsDay' => old('bs_start_day'),
+                            'withMonth' => true,
+                            'showDay' => true,
+                            'required' => true,
+                        ])
                     </div>
                     <div>
                         <label for="end_date" class="block text-xs font-medium text-slate-700 mb-1">End Date *</label>
-                        @include('partials.bs-date-fields', ['prefix' => 'bs_end', 'bsYear' => old('bs_end_year'), 'bsMonth' => old('bs_end_month'), 'bsDay' => old('bs_end_day'), 'withMonth' => true, 'showDay' => true])
+                        @include('partials.bs-date-fields', [
+                            'prefix' => 'end_date',
+                            'id' => 'end_date',
+                            'bsDate' => old('end_date') ?? old('bs_end'),
+                            'bsYear' => old('bs_end_year'),
+                            'bsMonth' => old('bs_end_month'),
+                            'bsDay' => old('bs_end_day'),
+                            'withMonth' => true,
+                            'showDay' => true,
+                            'required' => true,
+                        ])
                     </div>
                 </div>
 
@@ -105,7 +125,7 @@
                                 </td>
                                 <td class="px-4 py-3 text-slate-700">{{ $leave->leaveCategory?->name ?? '—' }}</td>
                                 <td class="px-4 py-3 font-mono text-xs text-slate-600">
-                                    {{ \App\Support\BikramSambat::formatAdToBs($leave->start_date, true) ?? '—' }} &rarr; {{ \App\Support\BikramSambat::formatAdToBs($leave->end_date, true) ?? '—' }}
+                                    {{ \App\Support\BikramSambat::toNepaliDigits(\App\Support\BikramSambat::formatAdToBs($leave->start_date, true) ?? '—') }} &rarr; {{ \App\Support\BikramSambat::toNepaliDigits(\App\Support\BikramSambat::formatAdToBs($leave->end_date, true) ?? '—') }}
                                 </td>
                                 <td class="px-4 py-3 font-medium text-slate-800">{{ $leave->total_days }}</td>
                                 <td class="px-4 py-3">

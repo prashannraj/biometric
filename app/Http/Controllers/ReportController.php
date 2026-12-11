@@ -8,6 +8,7 @@ use App\Enums\AttendanceStatus;
 use App\Models\DailyAttendance;
 use App\Models\Department;
 use App\Models\Employee;
+use App\Models\MonthlyAttendanceSummary;
 use App\Models\OfficeSetting;
 use App\Support\BikramSambat;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -29,7 +30,7 @@ class ReportController extends Controller
         $approvedById = $request->query('approved_by_id');
 
         $range = $this->resolveRange($request, $mode);
-        $rows = $this->buildRows($range['start'], $range['end'], $departmentId, $search);
+        $rows = $this->buildRows($range['start'], $range['end'], $departmentId, $search, $this->monthlySummaryPeriod($range));
 
         $employees = Employee::query()->active()->orderBy('emp_pin')->get();
 
@@ -39,6 +40,9 @@ class ReportController extends Controller
         // BS date parts share the same param names used by the filters and export/print links,
         // so every mode can be reproduced from a single set of query parameters.
         $bsParams = array_filter([
+            'bs' => isset($startBs['year'], $startBs['month'], $startBs['day'])
+                ? sprintf('%04d-%02d-%02d', $startBs['year'], $startBs['month'], $startBs['day'])
+                : null,
             'bs_year' => $startBs['year'],
             'bs_month' => $startBs['month'],
             'bs_day' => $startBs['day'],
@@ -80,7 +84,7 @@ class ReportController extends Controller
         $approvedById = $request->query('approved_by_id');
 
         $range = $this->resolveRange($request, $mode);
-        $rows = $this->buildRows($range['start'], $range['end'], $departmentId, $search);
+        $rows = $this->buildRows($range['start'], $range['end'], $departmentId, $search, $this->monthlySummaryPeriod($range));
 
         $preparedBy = $preparedById ? Employee::query()->find($preparedById) : null;
         $approvedBy = $approvedById ? Employee::query()->find($approvedById) : null;
@@ -110,7 +114,7 @@ class ReportController extends Controller
         $approvedById = $request->query('approved_by_id');
 
         $range = $this->resolveRange($request, $mode);
-        $rows = $this->buildRows($range['start'], $range['end'], $departmentId, $search);
+        $rows = $this->buildRows($range['start'], $range['end'], $departmentId, $search, $this->monthlySummaryPeriod($range));
 
         $preparedBy = $preparedById ? Employee::query()->find($preparedById) : null;
         $approvedBy = $approvedById ? Employee::query()->find($approvedById) : null;
@@ -156,7 +160,7 @@ class ReportController extends Controller
         $search = trim((string) $request->query('search', ''));
 
         $range = $this->resolveRange($request, $mode);
-        $rows = $this->buildRows($range['start'], $range['end'], $departmentId, $search);
+        $rows = $this->buildRows($range['start'], $range['end'], $departmentId, $search, $this->monthlySummaryPeriod($range));
 
         $filename = 'attendance-report-'.(BikramSambat::toBsString($range['start']) ?? $range['start'])
             .'-to-'.(BikramSambat::toBsString($range['end']) ?? $range['end']).'.csv';
@@ -235,11 +239,23 @@ class ReportController extends Controller
         return mb_convert_encoding($str, 'UTF-8', 'UTF-8');
     }
     /**
-     * Build summary rows grouped by employee for the given date range.
-     *
+     * @param  array{start: string, end: string, label: string, bs_year?: int, bs_month?: int}  $range
+     * @return array{year: int, month: int}|null
+     */
+    private function monthlySummaryPeriod(array $range): ?array
+    {
+        if (! isset($range['bs_year'], $range['bs_month'])) {
+            return null;
+        }
+
+        return ['year' => $range['bs_year'], 'month' => $range['bs_month']];
+    }
+
+    /**
+     * @param  array{year: int, month: int}|null  $bsPeriod
      * @return list<array<string, mixed>>
      */
-    private function buildRows(string $start, string $end, ?int $departmentId, string $search): array
+    private function buildRows(string $start, string $end, ?int $departmentId, string $search, ?array $bsPeriod = null): array
     {
         $employeesQuery = Employee::query()
             ->active()
@@ -268,16 +284,37 @@ class ReportController extends Controller
             ->get()
             ->groupBy('employee_id');
 
-        return $employees->map(function (Employee $employee) use ($attendancesByEmployee): array {
-            $records = $attendancesByEmployee->get($employee->id, collect());
+        $monthlySummariesByEmployee = collect();
+        if ($bsPeriod !== null) {
+            $monthlySummariesByEmployee = MonthlyAttendanceSummary::query()
+                ->where('bs_year', $bsPeriod['year'])
+                ->where('bs_month', $bsPeriod['month'])
+                ->whereIn('employee_id', $employees->pluck('id'))
+                ->get()
+                ->keyBy('employee_id');
+        }
 
-            $presentDays = $records->where('status', AttendanceStatus::Present)->count();
-            $lateDays = $records->where('status', AttendanceStatus::Late)->count();
-            $absentDays = $records->where('status', AttendanceStatus::Absent)->count();
-            $leaveDays = $records->where('status', AttendanceStatus::Leave)->count();
-            $totalLateMinutes = (int) $records->sum('late_minutes');
-            $totalOvertimeMinutes = (int) $records->sum('overtime_minutes');
-            $totalWorkedMinutes = (int) $records->sum('worked_minutes');
+        return $employees->map(function (Employee $employee) use ($attendancesByEmployee, $monthlySummariesByEmployee): array {
+            $records = $attendancesByEmployee->get($employee->id, collect());
+            $monthlySummary = $monthlySummariesByEmployee->get($employee->id);
+
+            if ($monthlySummary !== null) {
+                $presentDays = $monthlySummary->present_days;
+                $lateDays = $monthlySummary->late_days;
+                $absentDays = $monthlySummary->absent_days;
+                $leaveDays = $monthlySummary->leave_days;
+                $totalLateMinutes = $monthlySummary->late_minutes;
+                $totalOvertimeMinutes = $monthlySummary->overtime_minutes;
+                $totalWorkedMinutes = $monthlySummary->worked_minutes;
+            } else {
+                $presentDays = $records->where('status', AttendanceStatus::Present)->count();
+                $lateDays = $records->where('status', AttendanceStatus::Late)->count();
+                $absentDays = $records->where('status', AttendanceStatus::Absent)->count();
+                $leaveDays = $records->where('status', AttendanceStatus::Leave)->count();
+                $totalLateMinutes = (int) $records->sum('late_minutes');
+                $totalOvertimeMinutes = (int) $records->sum('overtime_minutes');
+                $totalWorkedMinutes = (int) $records->sum('worked_minutes');
+            }
 
             return [
                 'employee' => $employee,
@@ -311,7 +348,7 @@ class ReportController extends Controller
      * Resolve the requested period in Bikram Sambat, converting to Gregorian (AD)
      * Y-m-d boundaries for the database queries while labelling everything in BS.
      *
-     * @return array{start: string, end: string, label: string}
+     * @return array{start: string, end: string, label: string, bs_year?: int, bs_month?: int}
      */
     private function resolveRange(Request $request, string $mode): array
     {
@@ -335,6 +372,14 @@ class ReportController extends Controller
                 $request->query($prefix.'_month', 1),
                 $request->query($prefix.'_day', 1),
             );
+
+            if ($date !== null) {
+                return $date;
+            }
+        }
+
+        if ($request->filled($prefix)) {
+            $date = BikramSambat::parseDate((string) $request->query($prefix));
 
             if ($date !== null) {
                 return $date;
@@ -367,17 +412,17 @@ class ReportController extends Controller
      */
     private function dailyRange(Request $request): array
     {
-        $target = $this->resolveBsDateInput($request, 'bs', 'date') ?? today();
+        $target = $this->resolveBsDateInput($request, 'bs', 'date') ?? $this->todayAdDate();
 
         return [
             'start' => $target->toDateString(),
             'end' => $target->toDateString(),
-            'label' => BikramSambat::formatAdToBs($target) ?? $target->toDateString(),
+            'label' => $this->bsDateLabel($target),
         ];
     }
 
     /**
-     * @return array{start: string, end: string, label: string}
+     * @return array{start: string, end: string, label: string, bs_year?: int, bs_month?: int}
      */
     private function monthlyRange(Request $request): array
     {
@@ -389,6 +434,25 @@ class ReportController extends Controller
 
         if ($bsMonth === null && $request->filled('bs_month')) {
             $bsMonth = BikramSambat::parseMonth((string) $request->query('bs_month'));
+        }
+
+        if ($bsMonth === null && $request->filled('bs')) {
+            $rawBsMonth = trim((string) $request->query('bs'));
+            $bsMonth = BikramSambat::parseMonth($rawBsMonth);
+
+            if ($bsMonth === null) {
+                $selectedDate = BikramSambat::parseDate($rawBsMonth);
+                $selectedBs = $selectedDate !== null ? BikramSambat::fromAd($selectedDate) : null;
+
+                if ($selectedBs !== null) {
+                    $bsMonth = ['year' => $selectedBs['year'], 'month' => $selectedBs['month']];
+                }
+            }
+        }
+
+        if ($bsMonth === null && ! $request->filled('month')) {
+            $todayBs = BikramSambat::today();
+            $bsMonth = ['year' => $todayBs['year'], 'month' => $todayBs['month']];
         }
 
         if ($bsMonth !== null) {
@@ -403,7 +467,9 @@ class ReportController extends Controller
                 return [
                     'start' => $start->toDateString(),
                     'end' => $end->toDateString(),
-                    'label' => BikramSambat::formatMonth($bsMonth['year'], $bsMonth['month']),
+                    'label' => $this->bsMonthLabel($bsMonth['year'], $bsMonth['month']),
+                    'bs_year' => $bsMonth['year'],
+                    'bs_month' => $bsMonth['month'],
                 ];
             }
         }
@@ -416,7 +482,9 @@ class ReportController extends Controller
         return [
             'start' => $target->startOfMonth()->toDateString(),
             'end' => $target->endOfMonth()->toDateString(),
-            'label' => BikramSambat::formatAdMonthToBs($target->startOfMonth()) ?? $target->format('F Y'),
+            'label' => BikramSambat::toNepaliDigits(
+                BikramSambat::formatAdMonthToBs($target->startOfMonth(), true) ?? $target->format('F Y'),
+            ),
         ];
     }
 
@@ -425,20 +493,35 @@ class ReportController extends Controller
      */
     private function yearlyRange(Request $request): array
     {
-        if ($request->filled('bs_year')) {
-            $bsYear = BikramSambat::parseYear($request->query('bs_year'));
+        $bsYear = $request->filled('bs_year')
+            ? BikramSambat::parseYear($request->query('bs_year'))
+            : null;
 
-            if ($bsYear !== null) {
-                $start = BikramSambat::toAd($bsYear, 1, 1);
-                $end = BikramSambat::toAd($bsYear, 12, BikramSambat::daysInMonth($bsYear, 12));
+        if ($bsYear === null && $request->filled('bs')) {
+            $rawBsYear = trim((string) $request->query('bs'));
+            $bsYear = BikramSambat::parseYear($rawBsYear);
 
-                if ($start !== null && $end !== null) {
-                    return [
-                        'start' => $start->toDateString(),
-                        'end' => $end->toDateString(),
-                        'label' => BikramSambat::formatYear($bsYear),
-                    ];
-                }
+            if ($bsYear === null) {
+                $selectedDate = BikramSambat::parseDate($rawBsYear);
+                $selectedBs = $selectedDate !== null ? BikramSambat::fromAd($selectedDate) : null;
+                $bsYear = $selectedBs['year'] ?? null;
+            }
+        }
+
+        if ($bsYear === null && ! $request->filled('year')) {
+            $bsYear = BikramSambat::today()['year'];
+        }
+
+        if ($bsYear !== null) {
+            $start = BikramSambat::toAd($bsYear, 1, 1);
+            $end = BikramSambat::toAd($bsYear, 12, BikramSambat::daysInMonth($bsYear, 12));
+
+            if ($start !== null && $end !== null) {
+                return [
+                    'start' => $start->toDateString(),
+                    'end' => $end->toDateString(),
+                    'label' => $this->bsYearLabel($bsYear),
+                ];
             }
         }
 
@@ -450,7 +533,7 @@ class ReportController extends Controller
         return [
             'start' => $target->startOfYear()->toDateString(),
             'end' => $target->endOfYear()->toDateString(),
-            'label' => BikramSambat::formatYear(BikramSambat::fromAd($target->startOfYear())['year'] ?? (int) $target->format('Y')),
+            'label' => $this->bsYearLabel(BikramSambat::fromAd($target->startOfYear())['year'] ?? (int) $target->format('Y')),
         ];
     }
 
@@ -459,7 +542,7 @@ class ReportController extends Controller
      */
     private function customRange(Request $request): array
     {
-        $startDate = $this->resolveBsDateInput($request, 'bs_start', 'start_date') ?? today();
+        $startDate = $this->resolveBsDateInput($request, 'bs_start', 'start_date') ?? $this->todayAdDate();
         $endDate = $this->resolveBsDateInput($request, 'bs_end', 'end_date') ?? $startDate;
 
         if ($endDate->lessThan($startDate)) {
@@ -469,7 +552,33 @@ class ReportController extends Controller
         return [
             'start' => $startDate->toDateString(),
             'end' => $endDate->toDateString(),
-            'label' => BikramSambat::rangeLabel($startDate, $endDate),
+            'label' => $this->bsDateLabel($startDate)
+                .($endDate->equalTo($startDate) ? '' : ' – '.$this->bsDateLabel($endDate)),
         ];
+    }
+
+    private function todayAdDate(): CarbonImmutable
+    {
+        $today = BikramSambat::today();
+
+        return BikramSambat::toAd($today['year'], $today['month'], $today['day'])
+            ?? CarbonImmutable::now('Asia/Kathmandu')->startOfDay();
+    }
+
+    private function bsDateLabel(mixed $date): string
+    {
+        return BikramSambat::toNepaliDigits(
+            BikramSambat::formatAdToBs($date, true) ?? (string) $date,
+        );
+    }
+
+    private function bsMonthLabel(int $year, int $month): string
+    {
+        return BikramSambat::toNepaliDigits(BikramSambat::formatMonth($year, $month, true));
+    }
+
+    private function bsYearLabel(int $year): string
+    {
+        return BikramSambat::toNepaliDigits($year).' BS';
     }
 }

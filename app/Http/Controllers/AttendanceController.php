@@ -8,12 +8,14 @@ use App\Enums\AttendanceStatus;
 use App\Models\DailyAttendance;
 use App\Models\Department;
 use App\Models\Employee;
+use App\Models\MonthlyAttendanceSummary;
 use App\Models\Shift;
 use App\Services\AttendanceCalculatorService;
 use App\Support\BikramSambat;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
@@ -65,7 +67,7 @@ class AttendanceController extends Controller
             'departments' => Department::query()->orderBy('name')->get(),
             'statuses' => AttendanceStatus::cases(),
             'selectedDate' => $selectedDate,
-            'selectedDateLabel' => BikramSambat::formatAdToBs($selectedDate) ?? $selectedDate,
+            'selectedDateLabel' => BikramSambat::formatAdToBs($selectedDate, true) ?? $selectedDate,
             'bsDate' => BikramSambat::toBsString($selectedDate),
             'bsYear' => $selectedBs['year'] ?? null,
             'bsMonth' => $selectedBs['month'] ?? null,
@@ -187,6 +189,10 @@ class AttendanceController extends Controller
     {
         $bsDate = trim((string) $request->query('bs_date', ''));
 
+        if ($bsDate === '') {
+            $bsDate = trim((string) $request->query('bs', ''));
+        }
+
         if ($bsDate !== '') {
             $ad = BikramSambat::parseDate($bsDate);
 
@@ -210,15 +216,57 @@ class AttendanceController extends Controller
         $trimmed = trim((string) $request->query('date', ''));
 
         if ($trimmed === '') {
-            return today()->toDateString();
+            return $this->todayAdDate();
         }
 
         try {
             $parsed = CarbonImmutable::createFromFormat('Y-m-d', $trimmed);
 
-            return $parsed !== false ? $parsed->toDateString() : today()->toDateString();
+            return $parsed !== false ? $parsed->toDateString() : $this->todayAdDate();
         } catch (Throwable) {
-            return today()->toDateString();
+            return $this->todayAdDate();
+        }
+    }
+
+    private function todayAdDate(): string
+    {
+        $today = BikramSambat::today();
+
+        return BikramSambat::toAd($today['year'], $today['month'], $today['day'])?->toDateString()
+            ?? CarbonImmutable::now('Asia/Kathmandu')->toDateString();
+    }
+
+    private function normalizeAttendanceDate(Request $request): void
+    {
+        $explicitBsDate = trim((string) $request->input('attendance_bs_date', ''));
+
+        if ($explicitBsDate !== '') {
+            $ad = BikramSambat::parseDate($explicitBsDate);
+            $request->merge(['attendance_date' => $ad?->toDateString()]);
+
+            return;
+        }
+
+        $pickerDate = trim((string) $request->input('attendance', ''));
+        $hiddenAdDate = trim((string) $request->input('attendance_date', ''));
+
+        if ($pickerDate !== '' && ($hiddenAdDate === '' || $pickerDate !== $hiddenAdDate)) {
+            $ad = BikramSambat::parseDate($pickerDate);
+
+            if ($ad !== null) {
+                $request->merge(['attendance_date' => $ad->toDateString()]);
+
+                return;
+            }
+        }
+
+        if ($request->filled('attendance_year')) {
+            $ad = BikramSambat::fromParts(
+                $request->input('attendance_year'),
+                $request->input('attendance_month', 1),
+                $request->input('attendance_day', 1),
+            );
+            $request->merge(['attendance_date' => $ad?->toDateString()]);
         }
     }
 
@@ -243,17 +291,7 @@ class AttendanceController extends Controller
             abort(403, 'Unauthorized: Super Admin access required.');
         }
 
-        // Convert BS date parts (attendance_year/attendance_month/attendance_day) to Gregorian Y-m-d
-        if ($request->filled('attendance_year')) {
-            $ad = BikramSambat::fromParts(
-                $request->input('attendance_year'),
-                $request->input('attendance_month', 1),
-                $request->input('attendance_day', 1),
-            );
-            if ($ad !== null) {
-                $request->merge(['attendance_date' => $ad->toDateString()]);
-            }
-        }
+        $this->normalizeAttendanceDate($request);
 
         // Normalize time inputs: handle datetime-local (T separator), 12-hour AM/PM, slash-separated dates
         foreach (['first_in', 'last_out'] as $field) {
@@ -358,8 +396,8 @@ class AttendanceController extends Controller
         ]);
 
         return redirect()
-            ->route('attendance.daily', ['date' => $dailyAttendance->attendance_date?->toDateString() ?? $dateString])
-            ->with('status', "Attendance updated for {$dailyAttendance->employee->full_name} on {$dateString}.");
+            ->route('attendance.daily', ['bs_date' => BikramSambat::toBsString($dailyAttendance->attendance_date?->toDateString() ?? $dateString)])
+            ->with('status', 'Attendance updated for '.$dailyAttendance->employee->full_name.' on '.(BikramSambat::formatAdToBs($dateString, true) ?? $dateString).'.');
     }
 
     /** Show the form for creating a new daily attendance record (Super Admin only). */
@@ -386,17 +424,7 @@ class AttendanceController extends Controller
             abort(403, 'Unauthorized: Super Admin access required.');
         }
 
-        // Convert BS date parts (attendance_year/attendance_month/attendance_day) to Gregorian Y-m-d
-        if ($request->filled('attendance_year')) {
-            $ad = BikramSambat::fromParts(
-                $request->input('attendance_year'),
-                $request->input('attendance_month', 1),
-                $request->input('attendance_day', 1),
-            );
-            if ($ad !== null) {
-                $request->merge(['attendance_date' => $ad->toDateString()]);
-            }
-        }
+        $this->normalizeAttendanceDate($request);
 
         // Normalize time inputs: handle datetime-local (T separator), 12-hour AM/PM, slash-separated dates
         foreach (['first_in', 'last_out'] as $field) {
@@ -489,14 +517,15 @@ class AttendanceController extends Controller
         ]);
 
         return redirect()
-            ->route('attendance.daily', ['date' => $dailyAttendance->attendance_date?->toDateString()])
-            ->with('status', "Attendance created for {$dailyAttendance->employee->full_name} on {$dailyAttendance->attendance_date->toDateString()}.");
+            ->route('attendance.daily', ['bs_date' => BikramSambat::toBsString($dailyAttendance->attendance_date?->toDateString())])
+            ->with('status', 'Attendance created for '.$dailyAttendance->employee->full_name.' on '.(BikramSambat::formatAdToBs($dailyAttendance->attendance_date, true) ?? $dailyAttendance->attendance_date->toDateString()).'.');
     }
 
     /**
      * Import a monthly attendance CSV for a target month.
      *
      * Expected (flexible) columns: emp_pin / PIN / Device PIN / Sanket No., date (or day),
+     * optional BS month/year,
      * first_in / punch_in, last_out / punch_out, status, and optional late/early/overtime/worked minutes & remarks.
      */
     public function importCsv(Request $request): RedirectResponse
@@ -507,12 +536,18 @@ class AttendanceController extends Controller
 
         $validated = $request->validate([
             'csv_file' => ['required', 'file', 'mimes:csv,txt'],
-            'month' => ['required', 'date_format:Y-m'],
+            'bs_year' => ['required', 'integer', 'min:'.BikramSambat::MIN_YEAR, 'max:'.BikramSambat::MAX_YEAR],
+            'bs_month' => ['required', 'integer', 'min:1', 'max:12'],
         ]);
 
-        $month = $validated['month'];
-        $startDate = CarbonImmutable::createFromFormat('!Y-m', $month)->startOfMonth();
-        $endDate = $startDate->copy()->endOfMonth();
+        $bsYear = (int) $validated['bs_year'];
+        $bsMonth = (int) $validated['bs_month'];
+        $startDate = BikramSambat::toAd($bsYear, $bsMonth, 1);
+        $endDate = $startDate?->addDays(BikramSambat::daysInMonth($bsYear, $bsMonth) - 1);
+
+        if ($startDate === null || $endDate === null) {
+            return back()->withErrors(['bs_month' => 'The selected Bikram Sambat month is invalid.']);
+        }
 
         $handle = fopen($request->file('csv_file')->getRealPath(), 'r');
         if ($handle === false) {
@@ -528,19 +563,25 @@ class AttendanceController extends Controller
 
         $columns = array_map(fn ($column) => $this->normalizeHeader((string) $column), $header);
 
-        // Index employees by PIN and Sanket number for lookups.
-        $employeesByPin = Employee::query()->get()->keyBy(fn (Employee $employee) => strtolower((string) $employee->emp_pin));
-        $employeesBySanket = Employee::query()
-            ->whereNotNull('sanket_number')
-            ->get()
-            ->keyBy(fn (Employee $employee) => strtolower((string) $employee->sanket_number));
+        $employees = Employee::query()->with('shift')->get();
+        $employeesByPin = $employees->keyBy(fn (Employee $employee) => strtolower(trim((string) $employee->emp_pin)));
+        $employeesBySanket = $employees
+            ->filter(fn (Employee $employee): bool => trim((string) $employee->sanket_number) !== '')
+            ->keyBy(fn (Employee $employee) => strtolower(trim((string) $employee->sanket_number)));
+        $employeesByName = $this->indexEmployeesByName($employees);
 
         $imported = 0;
         $created = 0;
         $updated = 0;
+        $summariesCreated = 0;
+        $summariesUpdated = 0;
         $skipped = 0;
+        $skippedRows = [];
+        $rowNumber = 1;
 
         while (($row = fgetcsv($handle)) !== false) {
+            $rowNumber++;
+
             if ($this->rowIsEmpty($row)) {
                 continue;
             }
@@ -554,25 +595,67 @@ class AttendanceController extends Controller
             }
 
             $identifier = strtolower(trim((string) (
-                $data['emp_pin'] ?? $data['pin'] ?? $data['device_pin']
+                $data['emp_pin'] ?? $data['employee_pin'] ?? $data['pin'] ?? $data['device_pin']
                 ?? $data['sanket_number'] ?? $data['sanket_no'] ?? $data['sanket'] ?? ''
             )));
-            $dateValue = trim((string) ($data['date'] ?? $data['attendance_date'] ?? $data['day'] ?? ''));
+            $dateValue = trim((string) ($data['date'] ?? $data['date_bs'] ?? $data['attendance_date'] ?? $data['day'] ?? $data['day_bs'] ?? ''));
 
-            if ($identifier === '' || $dateValue === '') {
-                $skipped++;
-                continue;
-            }
-
-            $employee = $employeesByPin->get($identifier) ?? $employeesBySanket->get($identifier);
+            $employee = $this->resolveImportEmployee($identifier, $data, $employeesByPin, $employeesBySanket, $employeesByName);
             if ($employee === null) {
                 $skipped++;
+                $reason = $identifier === ''
+                    ? 'blank PIN and no unique employee name match'
+                    : 'employee PIN/Sanket number was not found';
+                $skippedRows[] = "row {$rowNumber}: {$reason}";
                 continue;
             }
 
-            $date = $this->parseDate($dateValue, $startDate);
-            if ($date === null || $date->lessThan($startDate) || $date->greaterThan($endDate)) {
+            $rowMonth = $this->resolveImportMonth($data, $bsYear, $bsMonth);
+            if ($rowMonth === null) {
                 $skipped++;
+                $skippedRows[] = "row {$rowNumber}: invalid BS year or month";
+                continue;
+            }
+
+            if ($dateValue === '') {
+                $summary = $this->monthlySummaryAttributes($data, $employee, $rowMonth);
+                if ($summary === null) {
+                    $skipped++;
+                    $skippedRows[] = "row {$rowNumber}: missing Day (BS) and no valid monthly summary values";
+                    continue;
+                }
+
+                $monthlySummary = MonthlyAttendanceSummary::query()->updateOrCreate(
+                    [
+                        'employee_id' => $employee->id,
+                        'bs_year' => $rowMonth['year'],
+                        'bs_month' => $rowMonth['month'],
+                    ],
+                    $summary,
+                );
+
+                if ($monthlySummary->wasRecentlyCreated) {
+                    $summariesCreated++;
+                } else {
+                    $summariesUpdated++;
+                }
+
+                $imported++;
+                continue;
+            }
+
+            $rowStartDate = BikramSambat::toAd($rowMonth['year'], $rowMonth['month'], 1);
+            $rowEndDate = $rowStartDate?->addDays(BikramSambat::daysInMonth($rowMonth['year'], $rowMonth['month']) - 1);
+            if ($rowStartDate === null || $rowEndDate === null) {
+                $skipped++;
+                $skippedRows[] = "row {$rowNumber}: BS month is outside the supported calendar";
+                continue;
+            }
+
+            $date = $this->parseDate($dateValue, $rowStartDate, $rowMonth['year'], $rowMonth['month']);
+            if ($date === null || $date->lessThan($rowStartDate) || $date->greaterThan($rowEndDate)) {
+                $skipped++;
+                $skippedRows[] = "row {$rowNumber}: invalid BS day/date or date outside the selected month";
                 continue;
             }
 
@@ -580,6 +663,15 @@ class AttendanceController extends Controller
             $lastOut = $this->parseTime($data['last_out'] ?? $data['punch_out'] ?? $data['out_time'] ?? $data['time_out'] ?? null, $date);
 
             $workedMinutes = $data['worked_minutes'] ?? null;
+            if (is_string($workedMinutes)) {
+                $workedMinutes = $this->normalizeDigits($workedMinutes);
+            }
+            if (($workedMinutes === null || $workedMinutes === '') && $this->hasCsvValue($data['total_worked_hours'] ?? null)) {
+                $workedHours = trim((string) $data['total_worked_hours']);
+                if (! str_starts_with($workedHours, '=')) {
+                    $workedMinutes = $this->parseWorkedHoursToMinutes($workedHours);
+                }
+            }
             if (($workedMinutes === null || $workedMinutes === '') && $firstIn !== null && $lastOut !== null && $lastOut->greaterThan($firstIn)) {
                 $workedMinutes = (int) $firstIn->diffInMinutes($lastOut);
             }
@@ -587,8 +679,8 @@ class AttendanceController extends Controller
             // Authoritative server-side calc: derive worked minutes from day counts + shift hours
             // when no explicit worked_minutes or punch times are provided.
             if (($workedMinutes === null || $workedMinutes === '') && ($employee->shift !== null)) {
-                $presentDays = (int) ($data['present_days'] ?? 0);
-                $lateDays = (int) ($data['late_days'] ?? 0);
+                $presentDays = (int) $this->normalizeDigits((string) ($data['present_days'] ?? 0));
+                $lateDays = (int) $this->normalizeDigits((string) ($data['late_days'] ?? 0));
                 if ($presentDays > 0 || $lateDays > 0) {
                     $shiftHours = $this->calculateShiftHoursPerDay($employee->shift);
                     $workedMinutes = (int) (($presentDays + $lateDays) * $shiftHours * 60);
@@ -614,9 +706,9 @@ class AttendanceController extends Controller
             $attributes = [
                 'first_in' => $firstIn,
                 'last_out' => $lastOut,
-                'late_minutes' => (int) ($data['late_minutes'] ?? 0),
-                'early_leave_minutes' => (int) ($data['early_leave_minutes'] ?? 0),
-                'overtime_minutes' => (int) ($data['overtime_minutes'] ?? 0),
+                'late_minutes' => (int) $this->normalizeDigits((string) ($data['late_minutes'] ?? 0)),
+                'early_leave_minutes' => (int) $this->normalizeDigits((string) ($data['early_leave_minutes'] ?? 0)),
+                'overtime_minutes' => (int) $this->normalizeDigits((string) ($data['overtime_minutes'] ?? 0)),
                 'worked_minutes' => (int) ($workedMinutes ?? 0),
                 'status' => $status,
                 'remarks' => $data['remarks'] ?? null,
@@ -638,21 +730,35 @@ class AttendanceController extends Controller
 
         fclose($handle);
 
+        $monthLabel = BikramSambat::MONTHS_NE[$bsMonth - 1].' '.BikramSambat::toNepaliDigits((string) $bsYear);
+        $message = "Monthly CSV import for {$monthLabel}: {$imported} row(s) processed ({$created} daily created, {$updated} daily updated, {$summariesCreated} monthly summaries created, {$summariesUpdated} updated, {$skipped} skipped).";
+        if ($skippedRows !== []) {
+            $message .= ' Skipped: '.implode('; ', array_slice($skippedRows, 0, 10));
+            if (count($skippedRows) > 10) {
+                $message .= '; and '.(count($skippedRows) - 10).' more row(s)';
+            }
+        }
+
         return redirect()
             ->route('attendance.daily', ['date' => $startDate->toDateString()])
-            ->with('status', "Monthly CSV import for {$month}: {$imported} row(s) processed ({$created} created, {$updated} updated, {$skipped} skipped).");
+            ->with('status', $message);
     }
 
     /** Download a monthly attendance CSV template (Super Admin only). */
-    public function csvTemplate(): StreamedResponse
+    public function csvTemplate(Request $request): StreamedResponse
     {
-        if (! auth()->user()?->can('edit_attendance')) {
+        if (! $request->user()?->can('edit_attendance')) {
             abort(403, 'Unauthorized: Super Admin access required.');
         }
 
-        $now = CarbonImmutable::now();
-        $month = $now->format('m');    // Numeric month (01-12), matches app's Y-m month param
-        $year = $now->format('Y');     // 4-digit Gregorian year
+        $today = BikramSambat::today();
+        $selection = $request->validate([
+            'bs_year' => ['sometimes', 'required', 'integer', 'min:'.BikramSambat::MIN_YEAR, 'max:'.BikramSambat::MAX_YEAR],
+            'bs_month' => ['sometimes', 'required', 'integer', 'min:1', 'max:12'],
+        ]);
+        $month = (int) ($selection['bs_month'] ?? $today['month']);
+        $year = (int) ($selection['bs_year'] ?? $today['year']);
+        $monthName = BikramSambat::MONTHS_NE[$month - 1];
 
         $employees = Employee::query()->active()->orderBy('emp_pin')->get();
 
@@ -661,7 +767,7 @@ class AttendanceController extends Controller
             'Content-Disposition' => 'attachment; filename="monthly-attendance-template.csv"',
         ];
 
-        $callback = function () use ($month, $year, $employees): string {
+        $callback = function () use ($monthName, $year, $employees): string {
             $handle = fopen('php://output', 'w');
             fwrite($handle, "\xEF\xBB\xBF"); // UTF-8 BOM for Excel/LibreOffice
 
@@ -670,8 +776,12 @@ class AttendanceController extends Controller
                 'Employee PIN',
                 'Employee Name (EN)',
                 'Employee Name (Ne)',
-                'Month',
-                'Year',
+                'Day (BS)',
+                'Month (BS)',
+                'Year (BS)',
+                'First In',
+                'Last Out',
+                'Status',
                 'Present Days',
                 'Late Days',
                 'Absent Days',
@@ -692,15 +802,19 @@ class AttendanceController extends Controller
                 $fullNameNe = (string) ($employee->full_name_ne ?? '');
 
                 // Excel formula: =(Present Days + Late Days) * Shift Hours/Day
-                // Columns: A=PIN, B=Name EN, C=Name Ne, D=Month, E=Year, F=Present, G=Late, H=Absent, I=Leave, J=Shift Hrs, K=Total Worked Hrs, L=Remarks
-                $formula = sprintf('=(F%d+G%d)*J%d', $row, $row, $row);
+                // Columns: A=PIN, B=Name EN, C=Name Ne, D=Day (BS), E=Month (BS), F=Year (BS), J=Present, K=Late, N=Shift Hrs, O=Total Worked Hrs
+                $formula = sprintf('=(J%d+K%d)*N%d', $row, $row, $row);
 
                 fputcsv($handle, [
                     $employee->emp_pin,
                     $fullNameEn,
                     $fullNameNe,
-                    $month,
+                    '',
+                    $monthName,
                     $year,
+                    '', // First In
+                    '', // Last Out
+                    '', // Status
                     '', // Present Days - blank for user to fill
                     '', // Late Days
                     '', // Absent Days
@@ -717,6 +831,10 @@ class AttendanceController extends Controller
 
             return '';
         };
+
+        if (ob_get_level()) {
+            ob_end_clean();
+        }
 
         return response()->stream($callback, 200, $headers);
     }
@@ -771,19 +889,334 @@ class AttendanceController extends Controller
     }
 
     /**
-     * Parse a date cell, supporting full dates and bare day-of-month values.
+     * @param  array<string, mixed>  $data
+     * @return array{year: int, month: int}|null
      */
-    private function parseDate(string $value, CarbonImmutable $monthAnchor): ?CarbonImmutable
+    private function resolveImportMonth(array $data, int $selectedYear, int $selectedMonth): ?array
+    {
+        $year = $selectedYear;
+        $month = $selectedMonth;
+
+        $rowYear = $data['year_bs'] ?? $data['year'] ?? null;
+        if ($rowYear !== null && trim((string) $rowYear) !== '') {
+            $year = $this->parseBsYear((string) $rowYear) ?? $selectedYear;
+        }
+
+        $rowMonth = $data['month_bs'] ?? $data['month'] ?? null;
+        if ($rowMonth !== null && trim((string) $rowMonth) !== '') {
+            $month = $this->parseBsMonth((string) $rowMonth) ?? $selectedMonth;
+        }
+
+        if (BikramSambat::toAd($year, $month, 1) === null) {
+            return null;
+        }
+
+        return ['year' => $year, 'month' => $month];
+    }
+
+    /**
+     * @return array<string, array<int, Employee>>
+     */
+    private function indexEmployeesByName(Collection $employees): array
+    {
+        $employeesByName = [];
+
+        foreach ($employees as $employee) {
+            foreach (['full_name', 'full_name_en', 'full_name_ne'] as $field) {
+                $name = $this->normalizeEmployeeName((string) $employee->{$field});
+                if ($name !== '') {
+                    $employeesByName[$name][$employee->id] = $employee;
+                }
+            }
+        }
+
+        return $employeesByName;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  Collection<string, Employee>  $employeesByPin
+     * @param  Collection<string, Employee>  $employeesBySanket
+     * @param  array<string, array<int, Employee>>  $employeesByName
+     */
+    private function resolveImportEmployee(
+        string $identifier,
+        array $data,
+        Collection $employeesByPin,
+        Collection $employeesBySanket,
+        array $employeesByName,
+    ): ?Employee {
+        if ($identifier !== '') {
+            return $employeesByPin->get($identifier) ?? $employeesBySanket->get($identifier);
+        }
+
+        $matches = [];
+        foreach (['employee_name_en', 'full_name_en', 'employee_name_ne', 'full_name_ne', 'employee_name', 'full_name', 'name'] as $field) {
+            $name = $this->normalizeEmployeeName((string) ($data[$field] ?? ''));
+            foreach ($employeesByName[$name] ?? [] as $employee) {
+                $matches[$employee->id] = $employee;
+            }
+        }
+
+        if (count($matches) !== 1) {
+            return null;
+        }
+
+        return array_values($matches)[0];
+    }
+
+    private function normalizeEmployeeName(string $name): string
+    {
+        $normalized = preg_replace('/\s+/u', ' ', trim($name)) ?? trim($name);
+
+        return mb_strtolower($normalized);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  array{year: int, month: int}  $period
+     * @return array{present_days: int, late_days: int, absent_days: int, leave_days: int, late_minutes: int, overtime_minutes: int, worked_minutes: int}|null
+     */
+    private function monthlySummaryAttributes(array $data, Employee $employee, array $period): ?array
+    {
+        $countFields = ['present_days', 'late_days', 'absent_days', 'leave_days'];
+        $hasCountValues = false;
+        foreach ($countFields as $field) {
+            if (isset($data[$field]) && trim((string) $data[$field]) !== '') {
+                $hasCountValues = true;
+                break;
+            }
+        }
+
+        $counts = [];
+        foreach ($countFields as $field) {
+            $counts[$field] = $this->parseNonNegativeInteger($data[$field] ?? null);
+            if ($counts[$field] === null) {
+                return null;
+            }
+        }
+
+        if (! $hasCountValues) {
+            $statusField = strtolower(trim((string) ($data['status'] ?? '')));
+            $statusCountField = match ($statusField) {
+                'present' => 'present_days',
+                'late' => 'late_days',
+                'absent' => 'absent_days',
+                'leave' => 'leave_days',
+                default => null,
+            };
+
+            if ($statusCountField !== null) {
+                $counts[$statusCountField] = 1;
+            }
+        }
+
+        $hasSummaryData = $hasCountValues
+            || $this->hasCsvValue($data['total_worked_hours'] ?? null)
+            || $this->hasCsvValue($data['worked_minutes'] ?? null)
+            || array_sum($counts) > 0;
+        if (! $hasSummaryData) {
+            return null;
+        }
+
+        $monthStart = BikramSambat::toAd($period['year'], $period['month'], 1);
+        if ($monthStart === null) {
+            return null;
+        }
+
+        foreach (['first_in', 'last_out'] as $field) {
+            if ($this->hasCsvValue($data[$field] ?? null) && $this->parseTime($data[$field], $monthStart) === null) {
+                return null;
+            }
+        }
+
+        $workedMinutes = null;
+        $workedHours = trim((string) ($data['total_worked_hours'] ?? ''));
+        if ($workedHours !== '' && ! str_starts_with($workedHours, '=')) {
+            $workedMinutes = $this->parseWorkedHoursToMinutes($workedHours);
+            if ($workedMinutes === null) {
+                return null;
+            }
+        }
+
+        $rawWorkedMinutes = $data['worked_minutes'] ?? null;
+        if ($workedMinutes === null && $this->hasCsvValue($rawWorkedMinutes)) {
+            $workedMinutes = $this->parseNonNegativeInteger($rawWorkedMinutes);
+            if ($workedMinutes === null) {
+                return null;
+            }
+        }
+
+        if ($workedMinutes === null) {
+            $shiftHoursValue = $data['shift_hours_day'] ?? $data['shift_hours'] ?? null;
+            $csvShiftHours = $this->parseNonNegativeDecimal($shiftHoursValue);
+            $shiftHours = $employee->shift !== null
+                ? $this->calculateShiftHoursPerDay($employee->shift)
+                : ($csvShiftHours ?? 8.0);
+            $workedMinutes = (int) round(($counts['present_days'] + $counts['late_days']) * $shiftHours * 60);
+        }
+
+        $lateMinutes = $this->parseNonNegativeInteger($data['late_minutes'] ?? $data['total_late_minutes'] ?? null);
+        $overtimeMinutes = $this->parseNonNegativeInteger($data['overtime_minutes'] ?? $data['total_overtime_minutes'] ?? null);
+        if ($lateMinutes === null || $overtimeMinutes === null) {
+            return null;
+        }
+
+        return [
+            'present_days' => $counts['present_days'],
+            'late_days' => $counts['late_days'],
+            'absent_days' => $counts['absent_days'],
+            'leave_days' => $counts['leave_days'],
+            'late_minutes' => $lateMinutes,
+            'overtime_minutes' => $overtimeMinutes,
+            'worked_minutes' => $workedMinutes,
+        ];
+    }
+
+    private function hasCsvValue(mixed $value): bool
+    {
+        return $value !== null && trim((string) $value) !== '';
+    }
+
+    private function parseNonNegativeInteger(mixed $value): ?int
+    {
+        if (! $this->hasCsvValue($value)) {
+            return 0;
+        }
+
+        $normalized = $this->normalizeDigits(trim((string) $value));
+        if (preg_match('/^\d+$/', $normalized) !== 1) {
+            return null;
+        }
+
+        return (int) $normalized;
+    }
+
+    private function parseNonNegativeDecimal(mixed $value): ?float
+    {
+        if (! $this->hasCsvValue($value)) {
+            return null;
+        }
+
+        $normalized = $this->normalizeDigits(trim((string) $value));
+        if (preg_match('/^\d+(?:\.\d+)?$/', $normalized) !== 1) {
+            return null;
+        }
+
+        return (float) $normalized;
+    }
+
+    private function parseWorkedHoursToMinutes(mixed $value): ?int
+    {
+        if (! $this->hasCsvValue($value)) {
+            return null;
+        }
+
+        $normalized = $this->normalizeDigits(trim((string) $value));
+        if (preg_match('/^(\d+):([0-5]\d)$/', $normalized, $matches) === 1) {
+            return ((int) $matches[1] * 60) + (int) $matches[2];
+        }
+
+        $hours = $this->parseNonNegativeDecimal($normalized);
+
+        return $hours === null ? null : (int) round($hours * 60);
+    }
+
+    private function parseBsYear(string $value): ?int
+    {
+        $value = $this->normalizeDigits(trim($value));
+
+        if (preg_match('/^\d{4}$/', $value) !== 1) {
+            return null;
+        }
+
+        $year = (int) $value;
+
+        return $year >= BikramSambat::MIN_YEAR && $year <= BikramSambat::MAX_YEAR
+            ? $year
+            : null;
+    }
+
+    private function parseBsMonth(string $value): ?int
     {
         $value = trim($value);
+        $numericMonth = $this->normalizeDigits($value);
+
+        if (preg_match('/^\d{1,2}$/', $numericMonth) === 1) {
+            $month = (int) $numericMonth;
+
+            return $month >= 1 && $month <= 12 ? $month : null;
+        }
+
+        $monthIndex = array_search($value, BikramSambat::MONTHS_NE, true);
+        if ($monthIndex !== false) {
+            return $monthIndex + 1;
+        }
+
+        $englishMonthIndex = array_search(strtolower($value), array_map('strtolower', BikramSambat::MONTHS_EN), true);
+
+        return $englishMonthIndex === false ? null : $englishMonthIndex + 1;
+    }
+
+    private function normalizeDigits(string $value): string
+    {
+        return strtr($value, [
+            '०' => '0',
+            '१' => '1',
+            '२' => '2',
+            '३' => '3',
+            '४' => '4',
+            '५' => '5',
+            '६' => '6',
+            '७' => '7',
+            '८' => '8',
+            '९' => '9',
+        ]);
+    }
+
+    /**
+     * Parse an AD or BS ISO date, or a day number within the resolved BS month.
+     */
+    private function parseDate(string $value, CarbonImmutable $monthAnchor, int $bsYear, int $bsMonth): ?CarbonImmutable
+    {
+        $value = $this->normalizeDigits(trim($value));
 
         if (preg_match('/^\d{1,2}$/', $value) === 1) {
             $day = (int) $value;
-            if ($day < 1 || $day > $monthAnchor->daysInMonth) {
+            if ($day < 1 || $day > BikramSambat::daysInMonth($bsYear, $bsMonth)) {
                 return null;
             }
 
-            return $monthAnchor->setDay($day)->startOfDay();
+            return BikramSambat::toAd($bsYear, $bsMonth, $day)?->startOfDay();
+        }
+
+        if (preg_match('/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})$/', $value, $matches) === 1) {
+            $dateYear = (int) $matches[1];
+            $dateMonth = (int) $matches[2];
+            $dateDay = (int) $matches[3];
+            $isoDate = sprintf('%04d-%02d-%02d', $dateYear, $dateMonth, $dateDay);
+
+            if ($dateYear === $bsYear && $dateMonth === $bsMonth) {
+                return BikramSambat::toAd($dateYear, $dateMonth, $dateDay)?->startOfDay();
+            }
+
+            try {
+                $adDate = CarbonImmutable::createFromFormat('!Y-m-d', $isoDate);
+                $monthEnd = $monthAnchor->addDays(BikramSambat::daysInMonth($bsYear, $bsMonth) - 1);
+                if ($adDate !== false
+                    && $adDate->format('Y-m-d') === $isoDate
+                    && ! $adDate->lessThan($monthAnchor)
+                    && ! $adDate->greaterThan($monthEnd)) {
+                    return $adDate->startOfDay();
+                }
+            } catch (Throwable) {
+                // Continue by interpreting the ISO date as a BS date.
+            }
+
+            $bsDate = BikramSambat::toAd($dateYear, $dateMonth, $dateDay);
+            if ($bsDate !== null) {
+                return $bsDate->startOfDay();
+            }
         }
 
         foreach (['Y-m-d', 'Y/m/d', 'd/m/Y', 'd-m-Y', 'm/d/Y'] as $format) {
@@ -809,7 +1242,7 @@ class AttendanceController extends Controller
      */
     private function parseTime(mixed $value, CarbonImmutable $date): ?CarbonImmutable
     {
-        $raw = trim((string) $value);
+        $raw = $this->normalizeDigits(trim((string) $value));
         if ($raw === '') {
             return null;
         }

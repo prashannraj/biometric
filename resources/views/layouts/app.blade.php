@@ -151,7 +151,7 @@
                     {{-- Server Time & Admin Menu --}}
                     <div class="flex items-center gap-3 shrink-0">
                         <span class="hidden xl:inline-flex items-center rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
-                            {{ now()->setTimezone('Asia/Kathmandu')->format('Y-m-d H:i T') }}
+                            {{ \App\Support\BikramSambat::toNepaliDigits(\App\Support\BikramSambat::formatBsDateTime(now()->setTimezone('Asia/Kathmandu'), true, 'H:i') ?? '') }} BS
                         </span>
 
                         <div class="relative" x-data="{ menuOpen: false }">

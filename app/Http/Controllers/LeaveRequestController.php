@@ -64,27 +64,21 @@ class LeaveRequestController extends Controller
         $validated = $request->validate([
             'employee_id' => ['required', 'integer', 'exists:employees,id'],
             'leave_category_id' => ['required', 'integer', 'exists:leave_categories,id'],
-            'bs_start_year' => ['required', 'integer', 'min:'.BikramSambat::MIN_YEAR.'', 'max:'.BikramSambat::MAX_YEAR.''],
-            'bs_start_month' => ['required', 'integer', 'min:1', 'max:12'],
-            'bs_start_day' => ['required', 'integer', 'min:1', 'max:31'],
-            'bs_end_year' => ['required', 'integer', 'min:'.BikramSambat::MIN_YEAR.'', 'max:'.BikramSambat::MAX_YEAR.''],
-            'bs_end_month' => ['required', 'integer', 'min:1', 'max:12'],
-            'bs_end_day' => ['required', 'integer', 'min:1', 'max:31'],
+            'start_date' => ['nullable', 'regex:/^\d{4}-\d{2}-\d{2}$/'],
+            'end_date' => ['nullable', 'regex:/^\d{4}-\d{2}-\d{2}$/'],
+            'bs_start' => ['nullable', 'required_without_all:start_date,bs_start_year', 'regex:/^\d{4}-\d{2}-\d{2}$/'],
+            'bs_start_year' => ['nullable', 'required_without_all:start_date,bs_start', 'integer', 'min:'.BikramSambat::MIN_YEAR, 'max:'.BikramSambat::MAX_YEAR],
+            'bs_start_month' => ['nullable', 'required_without_all:start_date,bs_start', 'integer', 'min:1', 'max:12'],
+            'bs_start_day' => ['nullable', 'required_without_all:start_date,bs_start', 'integer', 'min:1', 'max:32'],
+            'bs_end' => ['nullable', 'required_without_all:end_date,bs_end_year', 'regex:/^\d{4}-\d{2}-\d{2}$/'],
+            'bs_end_year' => ['nullable', 'required_without_all:end_date,bs_end', 'integer', 'min:'.BikramSambat::MIN_YEAR, 'max:'.BikramSambat::MAX_YEAR],
+            'bs_end_month' => ['nullable', 'required_without_all:end_date,bs_end', 'integer', 'min:1', 'max:12'],
+            'bs_end_day' => ['nullable', 'required_without_all:end_date,bs_end', 'integer', 'min:1', 'max:32'],
             'reason' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        // Convert BS dates to AD
-        $startAd = BikramSambat::fromParts(
-            $validated['bs_start_year'],
-            $validated['bs_start_month'],
-            $validated['bs_start_day']
-        );
-
-        $endAd = BikramSambat::fromParts(
-            $validated['bs_end_year'],
-            $validated['bs_end_month'],
-            $validated['bs_end_day']
-        );
+        $startAd = $this->toAdDate($validated, 'start_date', 'bs_start');
+        $endAd = $this->toAdDate($validated, 'end_date', 'bs_end');
 
         // Validate that both dates are valid BS dates
         if ($startAd === null || $endAd === null) {
@@ -199,5 +193,37 @@ class LeaveRequestController extends Controller
         return redirect()
             ->route('leaves.index')
             ->with('status', 'Leave request rejected.');
+    }
+
+    /**
+     * Convert a submitted BS date string or year/month/day tuple to its AD date.
+     *
+     * @param array<string, mixed> $validated
+     */
+    private function toAdDate(array $validated, string $field, string $legacyPrefix): ?CarbonImmutable
+    {
+        $date = ! empty($validated[$field])
+            ? $validated[$field]
+            : ($validated[$legacyPrefix] ?? null);
+
+        if (! empty($date)) {
+            if (preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})$/', $date, $matches) !== 1) {
+                return null;
+            }
+
+            $year = (int) $matches[1];
+            $month = (int) $matches[2];
+            $day = (int) $matches[3];
+        } else {
+            $year = (int) ($validated[$legacyPrefix.'_year'] ?? 0);
+            $month = (int) ($validated[$legacyPrefix.'_month'] ?? 0);
+            $day = (int) ($validated[$legacyPrefix.'_day'] ?? 0);
+        }
+
+        if (! BikramSambat::isValidDate($year, $month, $day)) {
+            return null;
+        }
+
+        return BikramSambat::toAd($year, $month, $day);
     }
 }

@@ -10,11 +10,11 @@
                 Manually adjust attendance for
                 <span class="font-medium">{{ $record->employee->full_name }}</span>
                 (PIN {{ $record->employee->emp_pin }}) on
-                <span class="font-medium">{{ $record->attendance_date }}</span>.
+                <span class="font-medium">@bsDate($record->attendance_date, true)</span>.
             </p>
         </div>
         <a
-            href="{{ route('attendance.daily', ['date' => $record->attendance_date]) }}"
+            href="{{ route('attendance.daily', ['bs_date' => \App\Support\BikramSambat::toBsString($record->attendance_date)]) }}"
             class="inline-flex items-center rounded-lg bg-slate-600 hover:bg-slate-700 px-4 py-2 text-sm font-medium text-white shadow-sm transition"
         >
             Back to Daily Report
@@ -138,10 +138,10 @@
                     <label for="attendance_date" class="block text-xs font-medium text-slate-700 mb-1">Date</label>
                     @include('partials.bs-date-fields', [
                         'prefix' => 'attendance',
-                        'bsYear' => old('attendance_year', optional(\App\Support\BikramSambat::fromAd($record->attendance_date))['year'] ?? \App\Support\BikramSambat::today()['year']),
-                        'bsMonth' => old('attendance_month', optional(\App\Support\BikramSambat::fromAd($record->attendance_date))['month'] ?? 1),
-                        'bsDay' => old('attendance_day', optional(\App\Support\BikramSambat::fromAd($record->attendance_date))['day'] ?? 1),
-                        'withMonth' => false,
+                        'useDatePicker' => true,
+                        'submitName' => 'attendance_date',
+                        'bsDate' => old('attendance') ?: (\App\Support\BikramSambat::toBsString(old('attendance_date', $record->attendance_date)) ?? \App\Support\BikramSambat::toBsString($record->attendance_date)),
+                        'withMonth' => true,
                         'showDay' => true,
                     ])
                 </div>

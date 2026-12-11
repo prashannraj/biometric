@@ -123,7 +123,7 @@
                 <tbody class="divide-y divide-slate-200 bg-white">
                     @forelse ($attendanceLogs as $log)
                         <tr>
-                            <td class="px-6 py-3 font-mono text-slate-900">{{ $log->punch_time?->format('Y-m-d H:i:s') }}</td>
+                            <td class="px-6 py-3 font-mono text-slate-900">{{ $log->punch_time ? \App\Support\BikramSambat::toNepaliDigits(\App\Support\BikramSambat::formatBsDateTime($log->punch_time, true, 'H:i:s') ?? '') : '—' }}</td>
                             <td class="px-6 py-3 font-mono text-slate-600">{{ $log->device_sn }}</td>
                             <td class="px-6 py-3 font-mono font-semibold text-slate-900">{{ $log->emp_pin }}</td>
                             <td class="px-6 py-3">

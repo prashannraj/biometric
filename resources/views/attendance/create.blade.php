@@ -35,11 +35,11 @@
                     <label for="attendance_date" class="block text-xs font-medium text-slate-700 mb-1">Date (BS Year / Month / Day)</label>
                     @include('partials.bs-date-fields', [
                         'prefix' => 'attendance',
-                        'bsYear' => old('attendance_year', date('Y') ?? date('Y')),
-                        'bsMonth' => old('attendance_month', 1),
-                        'bsDay' => old('attendance_day', 1),
+                        'bsDate' => old('attendance') ?: (\App\Support\BikramSambat::toBsString(old('attendance_date')) ?? null),
                         'withMonth' => true,
                         'showDay' => true,
+                        'useDatePicker' => true,
+                        'submitName' => 'attendance_date',
                     ])
                     @error('attendance_date')
                         <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>

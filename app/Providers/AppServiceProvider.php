@@ -6,6 +6,8 @@ namespace App\Providers;
 
 use App\Models\OfficeSetting;
 use App\Models\User;
+use App\Support\BikramSambat;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
@@ -25,6 +27,14 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Blade::directive('bsDate', static function (string $expression): string {
+            return '<?php echo e('.BikramSambat::class.'::formatBsDate('.$expression.') ?? \'\'); ?>';
+        });
+
+        Blade::directive('bsDateTime', static function (string $expression): string {
+            return '<?php echo e('.BikramSambat::class.'::formatBsDateTime('.$expression.') ?? \'\'); ?>';
+        });
+
         View::composer(['layouts.app', 'layouts.guest'], static function ($view): void {
             $view->with('officeSetting', OfficeSetting::current());
         });

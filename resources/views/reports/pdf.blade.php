@@ -93,7 +93,7 @@
                     @endif
                 </td>
                 <td class="right">
-                    <div>Generated: {{ \App\Support\BikramSambat::formatAdToBs(now()) ?? now()->toDateString() }} {{ now()->format('H:i') }}</div>
+                    <div>Generated: {{ \App\Support\BikramSambat::toNepaliDigits(\App\Support\BikramSambat::formatBsDateTime(now()->setTimezone('Asia/Kathmandu'), true, 'H:i') ?? '') }} BS</div>
                     <div>Employees: {{ count($rows) }}</div>
                 </td>
             </tr>
