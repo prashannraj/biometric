@@ -16,6 +16,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
@@ -270,6 +271,111 @@ class AttendanceController extends Controller
         }
     }
 
+    private function normalizeBsPunchDateTimes(Request $request): void
+    {
+        foreach (['first_in', 'last_out'] as $field) {
+            $time = $this->normalizeDigits(trim((string) $request->input($field.'_time', '')));
+            $bsDate = $this->normalizeDigits(trim((string) $request->input($field.'_bs_date', '')));
+
+            if ($time === '') {
+                $legacyValue = trim((string) $request->input($field, ''));
+
+                if ($legacyValue === '') {
+                    $request->merge([$field => null]);
+
+                    continue;
+                }
+
+                $legacyValue = str_replace('T', ' ', $this->normalizeDigits($legacyValue));
+                if (preg_match('/^(\d{4}-\d{2}-\d{2}) ([01]?\d|2[0-3]):([0-5]\d)$/', $legacyValue, $matches) === 1) {
+                    $request->merge([$field => $matches[1].' '.sprintf('%02d:%s:00', (int) $matches[2], $matches[3])]);
+
+                    continue;
+                }
+
+                $request->merge([$field => $legacyValue]);
+
+                continue;
+            }
+
+            if (preg_match('/^([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/', $time, $timeParts) !== 1) {
+                $request->merge([$field => 'invalid']);
+
+                continue;
+            }
+
+            $adDate = $bsDate !== ''
+                ? $this->parsePunchBsDate($bsDate)?->toDateString()
+                : trim((string) $request->input('attendance_date', ''));
+
+            if ($adDate === null || $adDate === '' || preg_match('/^\d{4}-\d{2}-\d{2}$/', $adDate) !== 1) {
+                $request->merge([$field => 'invalid']);
+
+                continue;
+            }
+
+            $seconds = $timeParts[3] ?? '00';
+            $request->merge([
+                $field => $adDate.' '.sprintf('%02d:%s:%s', (int) $timeParts[1], $timeParts[2], $seconds),
+            ]);
+        }
+    }
+
+    private function parsePunchBsDate(string $value): ?CarbonImmutable
+    {
+        $normalized = $this->normalizeDigits(trim($value));
+
+        if (preg_match('/^(.+?)\s+(\d{1,2}),?\s+(\d{4})$/u', $normalized, $matches) === 1) {
+            $month = $this->parseBsMonth($matches[1]);
+            $year = $this->parseBsYear($matches[3]);
+
+            if ($month === null || $year === null) {
+                return null;
+            }
+
+            return BikramSambat::fromParts($year, $month, (int) $matches[2]);
+        }
+
+        return BikramSambat::parseDate(str_replace('/', '-', $normalized));
+    }
+
+    private function resolveBulkAttendanceDate(Request $request): ?CarbonImmutable
+    {
+        foreach (['bulk_bs_date', 'bulk_attendance_bs_date', 'bulk_attendance'] as $field) {
+            $value = trim((string) $request->input($field, ''));
+
+            if ($value !== '') {
+                $date = $this->parsePunchBsDate($value);
+                if ($date !== null) {
+                    return $date;
+                }
+            }
+        }
+
+        $year = $this->parseBsYear((string) $request->input('bulk_attendance_year', ''));
+        $month = $this->parseBsMonth((string) $request->input('bulk_attendance_month', ''));
+        $day = $this->normalizeDigits(trim((string) $request->input('bulk_attendance_day', '')));
+
+        if ($year !== null && $month !== null && preg_match('/^\d{1,2}$/', $day) === 1) {
+            return BikramSambat::fromParts($year, $month, (int) $day);
+        }
+
+        $adDate = trim((string) $request->input('bulk_attendance_date', ''));
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $adDate) !== 1) {
+            return null;
+        }
+
+        try {
+            $parsedDate = CarbonImmutable::createFromFormat('!Y-m-d', $adDate);
+
+            return $parsedDate !== false && $parsedDate->format('Y-m-d') === $adDate
+                ? $parsedDate
+                : null;
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
     /** Show the manual attendance edit form for a daily attendance record. */
     public function edit(DailyAttendance $dailyAttendance): View
     {
@@ -407,13 +513,30 @@ class AttendanceController extends Controller
             abort(403, 'Unauthorized: Super Admin access required.');
         }
 
-        $employees = Employee::query()->orderBy('full_name')->get();
+        $employees = Employee::query()->with('department')->orderBy('full_name')->get();
+        $departments = Department::query()->orderBy('name')->get();
         $shifts = Shift::query()->orderBy('name')->get();
+        $todayAdDate = $this->todayAdDate();
+        $bsMonthLengths = [];
+
+        for ($year = BikramSambat::MIN_YEAR; $year <= BikramSambat::MAX_YEAR; $year++) {
+            $bsMonthLengths[$year] = [];
+
+            for ($month = 1; $month <= 12; $month++) {
+                $bsMonthLengths[$year][] = BikramSambat::daysInMonth($year, $month);
+            }
+        }
 
         return view('attendance.create', [
             'employees' => $employees,
+            'departments' => $departments,
             'shifts' => $shifts,
             'statuses' => AttendanceStatus::cases(),
+            'defaultBsDate' => BikramSambat::formatAdToBs($todayAdDate, true)
+                ?? BikramSambat::toBsString($todayAdDate)
+                ?? '',
+            'defaultBsDateIso' => BikramSambat::toBsString($todayAdDate) ?? '',
+            'bsMonthLengths' => $bsMonthLengths,
         ]);
     }
 
@@ -424,37 +547,19 @@ class AttendanceController extends Controller
             abort(403, 'Unauthorized: Super Admin access required.');
         }
 
-        $this->normalizeAttendanceDate($request);
-
-        // Normalize time inputs: handle datetime-local (T separator), 12-hour AM/PM, slash-separated dates
-        foreach (['first_in', 'last_out'] as $field) {
-            $value = $request->input($field);
-            if (is_string($value)) {
-                $v = trim($value);
-                $v = str_replace('T', ' ', $v);
-                if (preg_match('/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i', $v, $m)) {
-                    $hour = (int) $m[1];
-                    $minute = $m[2];
-                    $ampm = strtoupper($m[3]);
-                    if ($ampm === 'AM' && $hour === 12) {
-                        $hour = 0;
-                    } elseif ($ampm === 'PM' && $hour !== 12) {
-                        $hour += 12;
-                    }
-                    $v = sprintf('%02d:%02d', $hour, $minute);
-                }
-                $v = str_replace('/', '-', $v);
-                $v = preg_replace('/\s+/', ' ', $v);
-                $request->merge([$field => ($v !== '') ? $v : null]);
-            }
+        if ($request->input('attendance_mode') === 'bulk') {
+            return $this->storeBulk($request);
         }
+
+        $this->normalizeAttendanceDate($request);
+        $this->normalizeBsPunchDateTimes($request);
 
         $validated = $request->validate([
             'employee_id' => ['required', 'integer', 'exists:employees,id'],
             'attendance_date' => ['required', 'date_format:Y-m-d'],
             'shift_id' => ['nullable', 'integer', 'exists:shifts,id'],
-            'first_in' => ['nullable', 'date_format:Y-m-d H:i'],
-            'last_out' => ['nullable', 'date_format:Y-m-d H:i'],
+            'first_in' => ['nullable', 'date_format:Y-m-d H:i:s'],
+            'last_out' => ['nullable', 'date_format:Y-m-d H:i:s'],
             'status' => ['required', 'string', 'in:Present,Late,Absent,Leave,Holiday'],
             'remarks' => ['nullable', 'string', 'max:500'],
         ]);
@@ -519,6 +624,101 @@ class AttendanceController extends Controller
         return redirect()
             ->route('attendance.daily', ['bs_date' => BikramSambat::toBsString($dailyAttendance->attendance_date?->toDateString())])
             ->with('status', 'Attendance created for '.$dailyAttendance->employee->full_name.' on '.(BikramSambat::formatAdToBs($dailyAttendance->attendance_date, true) ?? $dailyAttendance->attendance_date->toDateString()).'.');
+    }
+
+    private function storeBulk(Request $request): RedirectResponse
+    {
+        $bsDate = $this->resolveBulkAttendanceDate($request);
+        $request->merge(['bulk_ad_date' => $bsDate?->toDateString()]);
+
+        $validated = $request->validate([
+            'bulk_ad_date' => ['required', 'date_format:Y-m-d'],
+            'employee_ids' => ['required', 'array', 'min:1'],
+            'employee_ids.*' => ['required', 'integer', 'distinct', 'exists:employees,id'],
+            'bulk_shift_id' => ['nullable', 'integer', 'exists:shifts,id'],
+            'bulk_status' => ['required', 'in:auto,Present,Late,Absent,Leave,Holiday'],
+            'bulk_first_in_time' => ['nullable', 'date_format:H:i'],
+            'bulk_last_out_time' => ['nullable', 'date_format:H:i'],
+            'bulk_remarks' => ['nullable', 'string', 'max:500'],
+            'overrides' => ['nullable', 'array'],
+            'overrides.*' => ['array'],
+            'overrides.*.status' => ['nullable', 'in:Present,Late,Absent,Leave,Holiday'],
+            'overrides.*.first_in_time' => ['nullable', 'date_format:H:i'],
+            'overrides.*.last_out_time' => ['nullable', 'date_format:H:i'],
+        ], [
+            'bulk_ad_date.required' => 'Select a valid Bikram Sambat attendance date.',
+            'employee_ids.required' => 'Select at least one employee.',
+            'employee_ids.min' => 'Select at least one employee.',
+        ]);
+
+        $dateString = $validated['bulk_ad_date'];
+        $savedCount = DB::transaction(function () use ($validated, $dateString): int {
+            $employees = Employee::query()
+                ->with('shift')
+                ->whereIn('id', $validated['employee_ids'])
+                ->get()
+                ->keyBy('id');
+            $selectedShift = ! empty($validated['bulk_shift_id'])
+                ? Shift::query()->find($validated['bulk_shift_id'])
+                : null;
+            $saved = 0;
+
+            foreach ($validated['employee_ids'] as $employeeId) {
+                $employee = $employees->get($employeeId);
+                if (! $employee instanceof Employee) {
+                    abort(422, 'A selected employee no longer exists.');
+                }
+
+                $overrides = $validated['overrides'][$employeeId] ?? [];
+                $firstInTime = trim((string) ($overrides['first_in_time'] ?? ''));
+                $lastOutTime = trim((string) ($overrides['last_out_time'] ?? ''));
+                $firstInTime = $firstInTime !== '' ? $firstInTime : ($validated['bulk_first_in_time'] ?? '');
+                $lastOutTime = $lastOutTime !== '' ? $lastOutTime : ($validated['bulk_last_out_time'] ?? '');
+                $firstIn = $firstInTime !== '' ? CarbonImmutable::parse($dateString.' '.$firstInTime) : null;
+                $lastOut = $lastOutTime !== '' ? CarbonImmutable::parse($dateString.' '.$lastOutTime) : null;
+                $shift = $selectedShift ?? $employee->shift;
+
+                $metrics = $this->attendanceCalculator->calculateMetrics(
+                    $shift,
+                    $dateString,
+                    $firstIn,
+                    $lastOut,
+                );
+
+                $requestedStatus = trim((string) ($overrides['status'] ?? ''));
+                $status = $requestedStatus !== ''
+                    ? $requestedStatus
+                    : ($validated['bulk_status'] !== 'auto'
+                        ? $validated['bulk_status']
+                        : ($firstIn === null ? 'Absent' : $metrics['status']->value));
+
+                DailyAttendance::query()->updateOrCreate(
+                    [
+                        'employee_id' => $employeeId,
+                        'attendance_date' => $dateString,
+                    ],
+                    [
+                        'shift_id' => $selectedShift?->id,
+                        'first_in' => $firstIn,
+                        'last_out' => $lastOut,
+                        'worked_minutes' => $metrics['worked_minutes'],
+                        'late_minutes' => $metrics['late_minutes'],
+                        'early_leave_minutes' => $metrics['early_leave_minutes'],
+                        'overtime_minutes' => $metrics['overtime_minutes'],
+                        'status' => $status,
+                        'remarks' => $validated['bulk_remarks'] ?? null,
+                    ],
+                );
+
+                $saved++;
+            }
+
+            return $saved;
+        });
+
+        return redirect()
+            ->route('attendance.daily', ['bs_date' => BikramSambat::toBsString($dateString)])
+            ->with('status', "Attendance records saved or updated for {$savedCount} employees.");
     }
 
     /**
