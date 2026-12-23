@@ -13,153 +13,140 @@
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
         {{-- Office Profile Settings --}}
-        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-            <div class="px-6 py-4 border-b border-slate-200 bg-slate-50/70">
+        <div class="min-w-0 bg-white rounded-xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+            <div class="mb-5">
                 <h2 class="text-base font-semibold text-slate-900">Office Settings</h2>
-                <p class="text-xs text-slate-500 mt-0.5">Manage branding, organization details, and weekend/overtime rules shown across the application.</p>
+                <p class="mt-1 text-sm text-slate-500">Manage the office profile displayed throughout the application.</p>
             </div>
 
-            <form method="POST" action="{{ route('setup.office.update') }}" class="p-6 space-y-5" enctype="multipart/form-data">
+            <form method="POST" action="{{ route('setup.office.update') }}" class="space-y-5" enctype="multipart/form-data">
                 @csrf
                 @method('PUT')
 
-                {{-- Section 1: Branding & Logo/Thumbnail --}}
-                <div class="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-4">
-                    <div>
-                        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-700">Branding &amp; Logo / Thumbnail</h3>
-                        <p class="text-xs text-slate-500 mt-0.5">Displayed in the top navigation bar, browser favicon, and printable reports.</p>
+                <section class="rounded-xl border border-slate-200 p-4 sm:p-5">
+                    <div class="mb-4">
+                        <h3 class="text-sm font-semibold text-slate-800">Branding &amp; Logo / Thumbnail</h3>
+                        <p class="mt-1 text-xs text-slate-500">Upload the images used for your office identity and application icon.</p>
                     </div>
 
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div class="rounded-lg border border-slate-200 bg-white p-3.5 space-y-3">
-                            <div class="flex items-center justify-between">
-                                <span class="text-xs font-semibold text-slate-700">Office Logo</span>
-                                <span class="text-[11px] text-slate-400">Max 2MB</span>
-                            </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+                        <div class="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                            <p class="mb-2 text-xs font-medium text-slate-600">Office Logo</p>
                             @if ($office->logoUrl())
-                                <div class="h-20 flex items-center justify-center rounded-lg border border-slate-200 bg-slate-50 p-2">
-                                    <img src="{{ $office->logoUrl() }}" alt="Office Logo" class="max-h-16 w-auto rounded object-contain">
-                                </div>
+                                <img src="{{ $office->logoUrl() }}" alt="Office Logo" class="h-16 w-full object-contain mx-auto rounded">
+                                <p class="mt-2 text-xs text-slate-500 text-center">Current logo</p>
                             @else
-                                <div class="h-20 flex items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50">
+                                <div class="h-16 flex items-center justify-center rounded border border-dashed border-slate-300 bg-white">
                                     <span class="text-xs text-slate-400">No logo uploaded</span>
                                 </div>
                             @endif
-                            <div>
-                                <label for="office_logo" class="sr-only">Upload Office Logo</label>
-                                <input id="office_logo" name="logo" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                                       class="block w-full text-xs text-slate-600 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 file:mr-3 file:rounded-md file:border-0 file:bg-indigo-50 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
-                                <p class="mt-1 text-[11px] text-slate-500">PNG, JPG, WebP, or SVG</p>
-                                @error('logo')
-                                    <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
-                                @enderror
-                            </div>
                         </div>
-
-                        <div class="rounded-lg border border-slate-200 bg-white p-3.5 space-y-3">
-                            <div class="flex items-center justify-between">
-                                <span class="text-xs font-semibold text-slate-700">Office Thumbnail</span>
-                                <span class="text-[11px] text-slate-400">Max 1MB</span>
-                            </div>
+                        <div class="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                            <p class="mb-2 text-xs font-medium text-slate-600">Office Thumbnail</p>
                             @if ($office->thumbnailUrl())
-                                <div class="h-20 flex items-center justify-center rounded-lg border border-slate-200 bg-slate-50 p-2">
-                                    <img src="{{ $office->thumbnailUrl() }}" alt="Office Thumbnail" class="max-h-16 w-auto rounded object-contain">
-                                </div>
+                                <img src="{{ $office->thumbnailUrl() }}" alt="Office Thumbnail" class="h-16 w-full object-contain mx-auto rounded">
+                                <p class="mt-2 text-xs text-slate-500 text-center">Current thumbnail</p>
                             @else
-                                <div class="h-20 flex items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50">
+                                <div class="h-16 flex items-center justify-center rounded border border-dashed border-slate-300 bg-white">
                                     <span class="text-xs text-slate-400">No thumbnail uploaded</span>
                                 </div>
                             @endif
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 gap-4">
+                        <div>
+                            <label for="office_logo" class="mb-1.5 block text-sm font-medium text-slate-700">Upload logo <span class="font-normal text-slate-500">(PNG, JPG, WebP or SVG; max 2 MB)</span></label>
+                            <input id="office_logo" name="logo" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200">
+                        </div>
+                        <div>
+                            <label for="office_thumbnail" class="mb-1.5 block text-sm font-medium text-slate-700">Upload thumbnail <span class="font-normal text-slate-500">(PNG, JPG, WebP or SVG; max 1 MB)</span></label>
+                            <input id="office_thumbnail" name="thumbnail" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200">
+                        </div>
+                    </div>
+                </section>
+
+                <section class="rounded-xl border border-slate-200 p-4 sm:p-5">
+                    <div class="mb-4">
+                        <h3 class="text-sm font-semibold text-slate-800">Organization Details</h3>
+                        <p class="mt-1 text-xs text-slate-500">Keep your office contact information up to date.</p>
+                    </div>
+
+                    <div class="space-y-4">
+                        <div>
+                            <label for="office_name" class="mb-1.5 block text-sm font-medium text-slate-700">Office name <span class="text-rose-600">*</span></label>
+                            <input id="office_name" name="office_name" type="text" value="{{ old('office_name', $office->office_name) }}" required
+                                   class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200">
+                        </div>
+                        <div>
+                            <label for="address" class="mb-1.5 block text-sm font-medium text-slate-700">Address <span class="text-rose-600">*</span></label>
+                            <input id="address" name="address" type="text" value="{{ old('address', $office->address) }}" required
+                                   class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200">
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
-                                <label for="office_thumbnail" class="sr-only">Upload Office Thumbnail</label>
-                                <input id="office_thumbnail" name="thumbnail" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                                       class="block w-full text-xs text-slate-600 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 file:mr-3 file:rounded-md file:border-0 file:bg-indigo-50 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
-                                <p class="mt-1 text-[11px] text-slate-500">PNG, JPG, WebP, or SVG</p>
-                                @error('thumbnail')
-                                    <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
-                                @enderror
+                                <label for="office_phone" class="mb-1.5 block text-sm font-medium text-slate-700">Phone</label>
+                                <input id="office_phone" name="phone" type="text" value="{{ old('phone', $office->phone) }}"
+                                       class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200">
+                            </div>
+                            <div>
+                                <label for="office_email" class="mb-1.5 block text-sm font-medium text-slate-700">Email</label>
+                                <input id="office_email" name="email" type="email" value="{{ old('email', $office->email) }}"
+                                       class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200">
                             </div>
                         </div>
                     </div>
-                </div>
+                </section>
 
-                {{-- Section 2: Organization Details --}}
-                <div class="rounded-xl border border-slate-200 bg-white p-4 space-y-3.5">
-                    <div>
-                        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-700">Organization Details</h3>
-                        <p class="text-xs text-slate-500 mt-0.5">Official office name, address, and contact information.</p>
+                <section class="rounded-xl border border-slate-200 p-4 sm:p-5">
+                    <div class="mb-4">
+                        <h3 class="text-sm font-semibold text-slate-800">Weekend &amp; Overtime Rules</h3>
+                        <p class="mt-1 text-xs text-slate-500">Choose weekly rest days and how work on rest days is counted.</p>
                     </div>
 
-                    <div>
-                        <label for="office_name" class="block text-xs font-medium text-slate-700 mb-1">Office Name <span class="text-rose-500">*</span></label>
-                        <input id="office_name" name="office_name" type="text" value="{{ old('office_name', $office->office_name) }}" required
-                               class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
-                    </div>
-
-                    <div>
-                        <label for="address" class="block text-xs font-medium text-slate-700 mb-1">Address <span class="text-rose-500">*</span></label>
-                        <input id="address" name="address" type="text" value="{{ old('address', $office->address) }}" required
-                               class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
-                    </div>
-
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div class="space-y-3">
                         <div>
-                            <label for="office_phone" class="block text-xs font-medium text-slate-700 mb-1">Phone</label>
-                            <input id="office_phone" name="phone" type="text" value="{{ old('phone', $office->phone) }}" placeholder="+977-..."
-                                   class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
-                        </div>
-                        <div>
-                            <label for="office_email" class="block text-xs font-medium text-slate-700 mb-1">Email</label>
-                            <input id="office_email" name="email" type="email" value="{{ old('email', $office->email) }}" placeholder="office@example.org"
-                                   class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
-                        </div>
-                    </div>
-                </div>
-
-                {{-- Section 3: Weekend & Overtime Rules --}}
-                <div class="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-3">
-                    <div>
-                        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-700">Weekend &amp; Overtime Rules</h3>
-                        <p class="text-xs text-slate-500 mt-0.5">Configure weekly off days and how holiday or weekend attendance is calculated.</p>
-                    </div>
-
-                    <div class="space-y-2.5">
-                        <label class="flex items-start gap-3 rounded-lg border border-slate-200 bg-white p-3 cursor-pointer hover:border-indigo-300 transition">
                             <input type="hidden" name="saturday_off" value="0">
-                            <input type="checkbox" name="saturday_off" value="1" @checked(old('saturday_off', $office->saturday_off ?? true))
-                                   class="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
-                            <div class="min-w-0">
-                                <span class="block text-sm font-medium text-slate-800">Saturday is a weekend</span>
-                                <span class="block text-xs text-slate-500">Marks every Saturday as a weekly off day (सा.बि.).</span>
-                            </div>
-                        </label>
-
-                        <label class="flex items-start gap-3 rounded-lg border border-slate-200 bg-white p-3 cursor-pointer hover:border-indigo-300 transition">
+                            <label for="office_saturday_off" class="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-3 transition hover:border-indigo-300 hover:bg-indigo-50/40">
+                                <input id="office_saturday_off" name="saturday_off" type="checkbox" value="1"
+                                       @checked($office->isSaturdayOff())
+                                       class="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-indigo-600 focus:ring-2 focus:ring-indigo-500">
+                                <span>
+                                    <span class="block text-sm font-medium text-slate-800">Saturday is a weekend</span>
+                                    <span class="mt-0.5 block text-xs text-slate-500">Treat Saturday as a regular weekly rest day.</span>
+                                </span>
+                            </label>
+                        </div>
+                        <div>
                             <input type="hidden" name="sunday_off" value="0">
-                            <input type="checkbox" name="sunday_off" value="1" @checked(old('sunday_off', $office->sunday_off ?? false))
-                                   class="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
-                            <div class="min-w-0">
-                                <span class="block text-sm font-medium text-slate-800">Sunday is a weekend (for NGOs / 2-day weekend)</span>
-                                <span class="block text-xs text-slate-500">Enable for organizations observing Sunday off or a two-day weekend.</span>
-                            </div>
-                        </label>
-
-                        <label class="flex items-start gap-3 rounded-lg border border-slate-200 bg-white p-3 cursor-pointer hover:border-indigo-300 transition">
+                            <label for="office_sunday_off" class="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-3 transition hover:border-indigo-300 hover:bg-indigo-50/40">
+                                <input id="office_sunday_off" name="sunday_off" type="checkbox" value="1"
+                                       @checked($office->isSundayOff())
+                                       class="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-indigo-600 focus:ring-2 focus:ring-indigo-500">
+                                <span>
+                                    <span class="block text-sm font-medium text-slate-800">Sunday is a weekend</span>
+                                    <span class="mt-0.5 block text-xs text-slate-500">Enable this for organizations that observe a two-day weekend.</span>
+                                </span>
+                            </label>
+                        </div>
+                        <div>
                             <input type="hidden" name="holiday_work_as_overtime" value="0">
-                            <input type="checkbox" name="holiday_work_as_overtime" value="1" @checked(old('holiday_work_as_overtime', $office->holiday_work_as_overtime ?? true))
-                                   class="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
-                            <div class="min-w-0">
-                                <span class="block text-sm font-medium text-slate-800">Count holiday/weekend work as overtime</span>
-                                <span class="block text-xs text-slate-500">Credits punches recorded on public holidays or weekly off days as overtime minutes.</span>
-                            </div>
-                        </label>
+                            <label for="office_holiday_work_as_overtime" class="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-3 transition hover:border-indigo-300 hover:bg-indigo-50/40">
+                                <input id="office_holiday_work_as_overtime" name="holiday_work_as_overtime" type="checkbox" value="1"
+                                       @checked($office->isHolidayWorkAsOvertime())
+                                       class="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-indigo-600 focus:ring-2 focus:ring-indigo-500">
+                                <span>
+                                    <span class="block text-sm font-medium text-slate-800">Count holiday/weekend work as overtime</span>
+                                    <span class="mt-0.5 block text-xs text-slate-500">Include attendance on configured rest days and public holidays in overtime.</span>
+                                </span>
+                            </label>
+                        </div>
                     </div>
-                </div>
+                </section>
 
-                {{-- Action Bar --}}
-                <div class="pt-4 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                    <p class="text-xs text-slate-500">Updating weekend or overtime rules automatically recalculates attendance.</p>
-                    <button type="submit" class="inline-flex items-center justify-center rounded-lg bg-indigo-600 hover:bg-indigo-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2">
+                <div class="flex flex-col-reverse gap-3 border-t border-slate-200 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                    <p class="text-xs text-slate-500">Changes apply across the application.</p>
+                    <button type="submit" class="inline-flex w-full items-center justify-center rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 sm:w-auto">
                         Save Office Profile
                     </button>
                 </div>

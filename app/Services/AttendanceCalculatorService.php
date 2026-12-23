@@ -40,6 +40,9 @@ class AttendanceCalculatorService
         $officeSetting ??= $this->officeSetting();
         $holidaysByDate ??= $this->calendar->activeHolidaysByDate($dateString, $dateString);
 
+        $office = OfficeSetting::current();
+        $isConfiguredWeekend = $this->isConfiguredWeekend($targetDate, $office);
+
         $logs = AttendanceLog::query()
             ->where('emp_pin', $employee->emp_pin)
             ->whereDate('punch_time', $dateString)
@@ -52,48 +55,29 @@ class AttendanceCalculatorService
             ->first();
 
         if ($logs->isEmpty()) {
-            $firstIn = $existing?->first_in !== null
-                ? CarbonImmutable::instance($existing->first_in)
-                : null;
-            $lastOut = $existing?->last_out !== null
-                ? CarbonImmutable::instance($existing->last_out)
-                : null;
-            $calendarDay = $this->calendar->classify(
-                $employee,
-                $dateString,
-                $holidaysByDate,
-                (bool) ($officeSetting->saturday_off ?? true),
-            );
-
-            if ($calendarDay !== null || $firstIn !== null || $lastOut !== null) {
-                $metrics = $this->calculateMetrics(
-                    $employee->shift,
-                    $dateString,
-                    $firstIn,
-                    $lastOut,
-                    $employee,
-                    $holidaysByDate,
-                    $officeSetting,
-                );
-
+            if ($isConfiguredWeekend) {
                 return $this->upsertDailyAttendance($employee, $dateString, [
-                    'first_in' => $firstIn,
-                    'last_out' => $lastOut,
-                    'late_minutes' => $metrics['late_minutes'],
-                    'early_leave_minutes' => $metrics['early_leave_minutes'],
-                    'overtime_minutes' => $metrics['overtime_minutes'],
-                    'worked_minutes' => $metrics['worked_minutes'],
-                    'status' => $metrics['status'],
+                    'first_in' => null,
+                    'last_out' => null,
+                    'late_minutes' => 0,
+                    'early_leave_minutes' => 0,
+                    'overtime_minutes' => 0,
+                    'worked_minutes' => 0,
+                    'status' => AttendanceStatus::Weekend,
                 ]);
             }
 
-            return $this->handleEmptyLogsForDate($employee, $dateString);
+            return $this->handleEmptyLogsForDate($employee, $dateString, $office);
         }
 
         $firstIn = CarbonImmutable::instance($logs->first()->punch_time);
         $lastOut = $logs->count() > 1
             ? CarbonImmutable::instance($logs->last()->punch_time)
             : null;
+
+        if ($isConfiguredWeekend) {
+            return $this->handleWeekendPunch($employee, $dateString, $firstIn, $lastOut, $office);
+        }
 
         $workedMinutes = $lastOut !== null && $lastOut->greaterThan($firstIn)
             ? (int) $firstIn->diffInMinutes($lastOut)
@@ -381,8 +365,10 @@ class AttendanceCalculatorService
 
     /**
      * Handle a date with no raw punch logs (preserving Leave/Holiday or marking active employees Absent).
+     *
+     * @param  OfficeSetting  $office  Current office profile (for weekend configuration).
      */
-    private function handleEmptyLogsForDate(Employee $employee, string $dateString): ?DailyAttendance
+    private function handleEmptyLogsForDate(Employee $employee, string $dateString, OfficeSetting $office): ?DailyAttendance
     {
         $hasApprovedLeave = LeaveRequest::query()
             ->where('employee_id', $employee->id)
@@ -403,8 +389,13 @@ class AttendanceCalculatorService
             $preservedStatus = AttendanceStatus::Leave;
         }
 
-        if ($preservedStatus === null && ! $employee->is_active) {
-            return null;
+        if ($preservedStatus === null) {
+            $weekendDate = CarbonImmutable::parse($dateString)->startOfDay();
+            if ($this->isConfiguredWeekend($weekendDate, $office)) {
+                $preservedStatus = AttendanceStatus::Weekend;
+            } elseif (! $employee->is_active) {
+                return null;
+            }
         }
 
         return $this->upsertDailyAttendance($employee, $dateString, [
@@ -416,6 +407,66 @@ class AttendanceCalculatorService
             'worked_minutes' => 0,
             'status' => $preservedStatus ?? AttendanceStatus::Absent,
         ]);
+    }
+
+    /**
+     * Handle punches recorded on a configured weekend day.
+     *
+     * Complete punches become {@see AttendanceStatus::HolidayPresent} with overtime when
+     * {@see OfficeSetting::isHolidayWorkAsOvertime()} is enabled. Incomplete punches
+     * become {@see AttendanceStatus::HolidayPresentIncomplete} with zero overtime.
+     */
+    private function handleWeekendPunch(
+        Employee $employee,
+        string $dateString,
+        CarbonImmutable $firstIn,
+        ?CarbonImmutable $lastOut,
+        OfficeSetting $office,
+    ): DailyAttendance {
+        $workedMinutes = 0;
+        $overtimeMinutes = 0;
+
+        if ($firstIn !== null && $lastOut !== null && $lastOut->greaterThan($firstIn)) {
+            $workedMinutes = (int) $firstIn->diffInMinutes($lastOut);
+            if ($office->isHolidayWorkAsOvertime()) {
+                $overtimeMinutes = $workedMinutes;
+            }
+        }
+
+        $status = ($firstIn !== null && $lastOut !== null)
+            ? AttendanceStatus::HolidayPresent
+            : AttendanceStatus::HolidayPresentIncomplete;
+
+        return $this->upsertDailyAttendance($employee, $dateString, [
+            'first_in' => $firstIn,
+            'last_out' => $lastOut,
+            'late_minutes' => 0,
+            'early_leave_minutes' => 0,
+            'overtime_minutes' => $overtimeMinutes,
+            'worked_minutes' => $workedMinutes,
+            'status' => $status,
+        ]);
+    }
+
+    /**
+     * Determine whether the given date falls on a configured weekend day.
+     *
+     * Saturday is weekend when {@see OfficeSetting::isSaturdayOff()} is true;
+     * Sunday is weekend when {@see OfficeSetting::isSundayOff()} is true.
+     */
+    private function isConfiguredWeekend(CarbonImmutable $date, OfficeSetting $office): bool
+    {
+        $dayOfWeek = (int) $date->format('N'); // 1 = Monday, 6 = Saturday, 7 = Sunday
+
+        if ($dayOfWeek === 6 && $office->isSaturdayOff()) {
+            return true;
+        }
+
+        if ($dayOfWeek === 7 && $office->isSundayOff()) {
+            return true;
+        }
+
+        return false;
     }
 
     /**

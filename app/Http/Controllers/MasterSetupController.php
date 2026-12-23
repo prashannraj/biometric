@@ -57,7 +57,6 @@ class MasterSetupController extends Controller
             'saturday_off' => ['sometimes', 'boolean'],
             'sunday_off' => ['sometimes', 'boolean'],
             'holiday_work_as_overtime' => ['sometimes', 'boolean'],
-            'weekly_off_days' => ['sometimes', 'array'],
             'logo' => ['nullable', 'file', 'image', 'mimes:png,jpg,jpeg,webp,svg', 'max:2048'],
             'thumbnail' => ['nullable', 'file', 'image', 'mimes:png,jpg,jpeg,webp,svg', 'max:1024'],
         ]);
@@ -95,6 +94,9 @@ class MasterSetupController extends Controller
         $office->fill([
             'office_name' => trim($validated['office_name']),
             'address' => trim($validated['address']),
+            'saturday_off' => $request->boolean('saturday_off'),
+            'sunday_off' => $request->boolean('sunday_off'),
+            'holiday_work_as_overtime' => $request->boolean('holiday_work_as_overtime'),
             'phone' => isset($validated['phone']) ? trim($validated['phone']) : null,
             'email' => isset($validated['email']) ? trim($validated['email']) : null,
             'saturday_off' => $saturdayOff,

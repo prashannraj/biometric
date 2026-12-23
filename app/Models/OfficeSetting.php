@@ -13,6 +13,9 @@ use Throwable;
 #[Fillable([
     'office_name',
     'address',
+    'saturday_off',
+    'sunday_off',
+    'holiday_work_as_overtime',
     'phone',
     'email',
     'logo_path',
@@ -86,47 +89,21 @@ class OfficeSetting extends Model
         return asset('storage/' . $this->thumbnail_path);
     }
 
-    /** Get the weekly off days as a JSON array. */
-    public function getWeeklyOffDaysAttribute(): array
+    /** Whether Saturday is treated as a weekend day. */
+    public function isSaturdayOff(): bool
     {
-        $days = $this->weekly_off_days ?? [];
-        if (! empty($days)) {
-            return array_map('strtolower', $days);
-        }
-
-        // Derive from individual booleans for backward compatibility
-        $result = [];
-        if ($this->saturday_off) {
-            $result[] = 'saturday';
-        }
-        if ($this->sunday_off) {
-            $result[] = 'sunday';
-        }
-        return empty($result) ? ['saturday'] : $result;
+        return (bool) $this->saturday_off;
     }
 
-    /** Mutator for weekly_off_days */
-    public function setWeeklyOffDaysAttribute(?array $value): void
+    /** Whether Sunday is treated as a weekend day (NGOs / 2-day weekend). */
+    public function isSundayOff(): bool
     {
-        $this->attributes['weekly_off_days'] = $value ?? [];
+        return (bool) $this->sunday_off;
     }
 
-    /** Check if a specific day is a weekly off day. */
-    public function isWeeklyOffDay(string $day): bool
+    /** Whether work performed on holidays/weekends is counted as overtime. */
+    public function isHolidayWorkAsOvertime(): bool
     {
-        $day = strtolower($day);
-        $days = $this->getWeeklyOffDaysAttribute();
-        return in_array($day, $days, true);
-    }
-
-    /** Get display label for a weekly off day. */
-    public function getWeeklyOffDayLabel(string $day): string
-    {
-        $day = strtolower($day);
-        return match ($day) {
-            'saturday' => 'Saturday Weekly Off',
-            'sunday' => 'Sunday Weekly Off (for NGOs / 2-day weekend)',
-            default => ucfirst($day).' Weekly Off',
-        };
+        return (bool) $this->holiday_work_as_overtime;
     }
 }

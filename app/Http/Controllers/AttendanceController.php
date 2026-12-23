@@ -529,7 +529,7 @@ class AttendanceController extends Controller
             'early_leave_minutes' => ['nullable', 'integer', 'min:0'],
             'overtime_minutes' => ['nullable', 'integer', 'min:0'],
             'worked_minutes' => ['nullable', 'integer', 'min:0'],
-            'status' => ['required', 'string', 'in:Present,Late,Absent,Leave,Holiday,Holiday Present,Holiday Present (Incomplete),Weekend'],
+            'status' => ['required', 'string', 'in:Present,Late,Absent,Leave,Holiday,Weekend,Holiday Present,Holiday Present (Incomplete)'],
             'remarks' => ['nullable', 'string', 'max:500'],
         ]);
 
@@ -656,7 +656,7 @@ class AttendanceController extends Controller
             'shift_id' => ['nullable', 'integer', 'exists:shifts,id'],
             'first_in' => ['nullable', 'date_format:Y-m-d H:i:s'],
             'last_out' => ['nullable', 'date_format:Y-m-d H:i:s'],
-            'status' => ['required', 'string', 'in:Present,Late,Absent,Leave,Holiday,Holiday Present,Holiday Present (Incomplete),Weekend'],
+            'status' => ['required', 'string', 'in:Present,Late,Absent,Leave,Holiday,Weekend,Holiday Present,Holiday Present (Incomplete)'],
             'remarks' => ['nullable', 'string', 'max:500'],
         ]);
 
@@ -730,7 +730,7 @@ class AttendanceController extends Controller
             'employee_ids' => ['required', 'array', 'min:1'],
             'employee_ids.*' => ['required', 'integer', 'distinct', 'exists:employees,id'],
             'bulk_shift_id' => ['nullable', 'integer', 'exists:shifts,id'],
-            'bulk_status' => ['required', 'in:auto,Present,Late,Absent,Leave,Holiday,Holiday Present,Holiday Present (Incomplete),Weekend'],
+            'bulk_status' => ['required', 'in:auto,Present,Late,Absent,Leave,Holiday,Weekend,Holiday Present,Holiday Present (Incomplete)'],
             'bulk_first_in_time' => ['nullable', 'date_format:H:i'],
             'bulk_last_out_time' => ['nullable', 'date_format:H:i'],
             'bulk_remarks' => ['nullable', 'string', 'max:500'],
