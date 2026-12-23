@@ -11,9 +11,13 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('office_settings', function (Blueprint $table) {
-            $table->boolean('sunday_off')->default(false);
-        });
+        if (Schema::hasTable('office_settings')) {
+            Schema::table('office_settings', function (Blueprint $table) {
+                if (!Schema::hasColumn('office_settings', 'sunday_off')) {
+                    $table->boolean('sunday_off')->default(false);
+                }
+            });
+        }
     }
 
     /**
@@ -21,8 +25,12 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('office_settings', function (Blueprint $table) {
-            $table->dropColumn('sunday_off');
-        });
+        if (Schema::hasTable('office_settings')) {
+            Schema::table('office_settings', function (Blueprint $table) {
+                if (Schema::hasColumn('office_settings', 'sunday_off')) {
+                    $table->dropColumn('sunday_off');
+                }
+            });
+        }
     }
 };
